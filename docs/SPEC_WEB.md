@@ -1,7 +1,12 @@
 # Spec — the web app (replaces the CLI interaction layer)
 
-The student's own words: *"I described a system that asks the student questions and shows them
-options. I meant a web app, not a terminal program."*
+> **Historical design spec (2026-08/09).** Parts are superseded: the app is now also hosted
+> (slotwise.co.il, via `wsgi.py`), not only on localhost, and course data comes from a public
+> read-only HTTP fetch, not a Playwright browser login. For current behaviour see `README.md` and
+> `ARCHITECTURE.md`.
+
+The intended system asks the student questions and shows them options — a web app, not a terminal
+program.
 
 So: **the question-and-answer layer moves into the browser. Nothing else changes.**
 
@@ -9,7 +14,7 @@ So: **the question-and-answer layer moves into the browser. Nothing else changes
 
 | Need | Already exists — call it |
 | --- | --- |
-| curriculum from `rec.pdf` | `curriculum.load_curriculum`, `semester_courses`, `find_course`, `tied_group`, `check_prerequisites` |
+| curriculum from `rec.pdf` (the department's שנתון chapter; not distributed with the repo) | `curriculum.load_curriculum`, `semester_courses`, `find_course`, `tied_group`, `check_prerequisites` |
 | live catalog of what is offered | `store.Store.search_catalog`, `store.Store.load_catalog`, `discovery.annotate_with_curriculum` |
 | section data + freshness | `store.Store.load_course`, `load_all`, `course_meta`, `is_stale`, `tracked`, `track` |
 | scraping + manual login + year verification | `scraper.BraudeScraper`, `set_year`, `fetch_course_html`, `scrape` |
@@ -24,11 +29,15 @@ is a thin translation between HTTP/JSON and the functions above.
 ## Constraints
 
 - **Flask, localhost only.** Bind `127.0.0.1` — never `0.0.0.0`. This serves one person on one machine.
-- **No build step, no npm.** Node on this machine is unusable (v6, no npm). Vanilla JS + plain CSS,
+  *(Superseded for hosting: `wsgi.py` now serves the same app publicly under gunicorn; `webapp.py`
+  still binds `127.0.0.1` only.)*
+- **No build step, no npm.** Node is not assumed. Vanilla JS + plain CSS,
   served by Flask. No CDN, no external fonts — the app must work with no internet.
 - **Hebrew, RTL.** `<html dir="rtl" lang="he">`. Light and dark via `prefers-color-scheme`.
 - **No credentials, ever.** The login stays a real browser window driven by Playwright. The web UI
   only *starts* that and polls status. It must never render, collect, or transmit a password field.
+  *(Superseded: refreshes now use the public read-only HTTP fetch, `GROUND_TRUTH.md` §9, with no
+  sign-in at all. The rule against handling credentials stands.)*
 - Gender-neutral Hebrew in all UI text (infinitive forms), pronouns are not known.
 
 ## VERIFIED facts you must build on
@@ -78,9 +87,11 @@ is a thin translation between HTTP/JSON and the functions above.
    restriction commented at the call site.
 
    Always `copy.deepcopy` the courses first — the Store hands back live objects.
-2. **A solve takes ~1 ms** for this student's 6 courses / 27 groups / 16 feasible combinations.
+2. **A solve takes ~1 ms** for a sample Software Engineering semester-5 selection: 6 courses / 27 groups / 16 feasible combinations.
    So the server may re-solve on *every* interaction. No caching gymnastics needed.
-3. **A pick can dead-end.** Pinning 61753 to `271070330` (גב' קרמר ילנה) makes the semester
+   (That held for this selection; larger first-year selections were far slower — later
+   measurements: `docs/SOLVER_PERFORMANCE.md`.)
+3. **A pick can dead-end.** Pinning 61753 to `271070330` (גב' מרצה ד׳) makes the semester
    **infeasible**. This is real, not a bug.
 4. Only **16** feasible combinations exist and **all need 5 days**; the 4-day target is unreachable.
    The UI must state that plainly rather than silently returning a 5-day answer.
@@ -109,7 +120,7 @@ Never leak a raw traceback to the browser; log it server-side.
 | `GET /api/catalog/search?q=&limit=` | live-catalog search for adding a repeat/extra course; returns `code, name, in_curriculum, curriculum_semester` |
 | `POST /api/courses` | body `{codes:[...], semester, year}` → per course: name, credits, freshness, and every group with `group_id, kind, lecturer, note, linked_to, meetings[{day,start,end,room,building,semester}]`. Courses not offered that semester come back in `not_offered` with a reason. |
 | `POST /api/solve` | body `{codes, semester, year, target_days, pinned:{code:{kind:group_id}}, ranked:{code:[lecturer,...]}, blocked:[[day,start,end]], earliest, latest, forbid_friday, top_n}` → `{schedules:[...], viability:{...}, min_days, feasible_count}` |
-| `POST /api/scrape/start` | starts a background scrape (headful login). Returns immediately. Refuses if one is already running. |
+| `POST /api/scrape/start` | starts a background scrape (headful login — superseded: now the HTTP fetch, no sign-in). Returns immediately. Refuses if one is already running. |
 | `GET /api/scrape/status` | `{running, phase, log:[...], exit_code, needs_login}` for polling |
 | `POST /api/reparse` | re-derive the DB from `data/raw` with no network |
 
@@ -147,8 +158,9 @@ One page, five sections, no page reloads. State lives in one JS object; every ch
 re-solves via `/api/solve`. Persist state to `localStorage` so a refresh does not lose the work.
 
 1. **שנה וסמסטר** — pick year (א׳–ד׳) and term (א/ב/קיץ) → resolves to a curriculum semester.
-   Default from `profile.json` (year 3, term א → semester 5).
-2. **קורסים** — the semester's courses from `rec.pdf` as checkboxes, showing credits and a running
+   Default from `profile.json` (the example profile: year 3, term א → semester 5).
+2. **קורסים** — the semester's courses from `rec.pdf` (not distributed with the repo; parsed into
+   `data/curriculum.json`) as checkboxes, showing credits and a running
    total. **The step-1 choice is what decides the marks:** the courses the curriculum recommends for
    the chosen semester come pre-checked, and switching year/term swaps that set for the new
    semester's. A course from an earlier semester is *not* offered automatically — the student adds it

@@ -1,9 +1,11 @@
-# SlotWise — Interface Spec (authoritative)
+# SlotWise — Interface Spec (first version)
 
-Every module implements EXACTLY the signatures below. Do not invent alternates.
-Python 3.14, Windows. Hebrew content everywhere — always open files with `encoding="utf-8"`.
+> **Historical design spec (2026-08).** This is the original interface spec. Large parts are superseded: course data now comes from a public, read-only HTTP fetch (no sign-in, no Playwright — see `GROUND_TRUTH.md` §9), results are `div` grids rather than `<table>`s (`GROUND_TRUTH.md` §2), and the app is a web app, hosted as well as local. For current behaviour see `README.md` and `ARCHITECTURE.md`.
 
-Project root: `C:\Users\netab\.claude\projects\SlotWise`
+The signatures below were the contract for the first build; the code has since grown past them.
+Written for Python 3.14 on Windows. Hebrew content everywhere — always open files with `encoding="utf-8"`.
+
+Project root: the repository root.
 
 ```
 SlotWise/
@@ -117,7 +119,7 @@ CRITICAL RULES:
 - Be gentle: sequential requests, ~1.5s delay between course lookups. No parallel hammering.
 
 ```python
-LOGIN_URL  = "https://login.braude.ac.il/logon/LogonPoint/tmindex.html"
+LOGIN_URL  = ...   # the college sign-in page
 SEARCH_URL = "https://info.braude.ac.il/yedion/fireflyweb.aspx?prgname=Enter_Search"
 
 class BraudeScraper:
@@ -254,7 +256,7 @@ Every prompt and every error message: Hebrew first, English in parentheses.
 ## 8. `tests/test_scheduler.py`
 
 pytest. Must run fully **offline** against `tests/fixtures/sample_sections.json`, which you
-also write: a realistic synthetic dataset covering all 6 of this student's course codes
+also write: a realistic synthetic dataset covering a sample six-course Software Engineering semester-5 selection
 (11069, 61753, 61756, 61757, 61832, 62027) with 2-4 groups per component, some deliberately
 conflicting, at least one `linked_to` pair, and the 61756/61757/62027 tie.
 Cover: overlap edge cases (touching times), tied courses, one-per-kind, linked groups,

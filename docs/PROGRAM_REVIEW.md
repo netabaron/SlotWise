@@ -1,17 +1,18 @@
 # SlotWise — Program Review Notes
 
+> Data review of the college's published study plans (2026-09), and what SlotWise does with each finding.
+
 Notes from a manual walkthrough of every study program (מסלול) on the site.
 
 **Guiding principle for every item below:** a student should never need to open their official curriculum (תכנית לימודים) to use SlotWise. Anything the curriculum tells them — which semester to take electives, which courses belong to which specialization, how many credits per group — should be shown in the app itself.
 
-**How to work through this file**
-- Do not interrupt the current redesign phase from `docs/DESIGN.md`. Finish it, then start here.
-- Any new UI (notes, badges, specialization pickers, explanations) must follow `docs/DESIGN.md` and the current design system — no one-off styling.
-- The official curriculum is the source of truth. Verify every fix against it. Never invent numbers (credits, minimum courses, group sizes) — if a value can't be found in the curriculum, stop and ask.
-- After fixing an issue in one program, check whether the same issue exists in other programs and fix it there too.
-- For each item: find the root cause (scraper, parser, data file, or display logic) and fix it there, not with a hardcoded patch in the UI.
-- Mark items `[x]` as they're done and add a one-line note on what was changed.
-- Ask before removing any feature or making a change that affects how the solver picks courses.
+**How the items were handled**
+- New UI (notes, badges, specialization pickers, explanations) follows `docs/DESIGN.md` and the design system — no one-off styling.
+- The published curriculum is the reference. Every fix was checked against it. No number (credits, minimum courses, group sizes) is invented; a value the curriculum does not print was left as an open question until decided.
+- A fix in one program was followed by a check of the same issue in the other programs.
+- Each item was fixed at its root cause (scraper, parser, data file, or display logic), not with a hardcoded patch in the UI.
+- Done items are marked `[x]`, with a one-line note on what changed.
+- Removing a feature, or any change to how the solver picks courses, needed an explicit decision first.
 
 ---
 
@@ -25,7 +26,7 @@ Notes from a manual walkthrough of every study program (מסלול) on the site.
 - [x] **Space between a course name and its number.** Some courses appear with the number glued to the name, e.g. `חדוא2` in Civil Engineering. Every course whose name ends with a number should have a space before it: `חדוא 2`. Apply this globally (all programs), ideally as a normalization step in the data pipeline.
   - *Done 2026-09-25:* the civil PDF extraction glued 12 numbers; `models.normalize_course_name` now runs when any curriculum file loads and when the yedion is parsed, and `civil.json` is fixed at rest. No other program had the problem.
 - [x] **Truncated / abbreviated names in Biotechnology.** Year 4, Semester A shows `כתיבה מדעית ושימוש במאגרי מידע בביוט.` — the word should be written in full: `בביוטכנולוגיה`. Audit all programs for similar truncations (names ending in an abbreviation or a period) and restore the full names.
-  - *Done 2026-09-25:* `biotech.json` had copied the yedion's names (cut at 40 characters) instead of the PDF's; 15 names now follow `biotech.pdf`. The student's own curriculum name now also wins in the lecturers step and timetable, and a cut-off yedion name is restored wherever any curriculum prints it in full (41711, 62015). Confirmed full names for 8 cut-off courses and the civil misspelling of 421223 are applied through `data/name_corrections.json` (2026-09-26); the other 12 are kept by decision. See `docs/PROGRAM_FINDINGS.md` §10.
+  - *Done 2026-09-25:* `biotech.json` had copied the yedion's names (cut at 40 characters) instead of the PDF's; 15 names now follow `biotech.pdf`. The student's own curriculum name now also wins in the lecturers step and timetable, and a cut-off yedion name is restored wherever any curriculum prints it in full (41711, 62015). Confirmed full names for 8 cut-off courses and the corrected spelling of civil course 421223 are applied through `data/name_corrections.json` (2026-09-26); the other 12 are kept by decision. See `docs/PROGRAM_FINDINGS.md` §10.
 - [x] **GMP course name.** A Biotechnology course is displayed as `דרישות רגולטוריות ו-GMP בביוטכ`. It should be displayed simply as `GMP`. Check the curriculum for the correct display name and use it.
   - *Done 2026-09-25:* `biotech.pdf` prints it as `GMP`, and it is now shown as `GMP` everywhere for biotech students.
 - [x] **Physics 3 in Biotechnology.** Year 3, Semester B shows `פיזיקה 3ב` instead of `פיזיקה 3`. Check the curriculum and the catalog: if it's the same course, display it as `פיזיקה 3`; if they're genuinely different courses, make sure the one the curriculum requires for this program is the one shown.
@@ -33,9 +34,10 @@ Notes from a manual walkthrough of every study program (מסלול) on the site.
 
 ## 3. Elective and general-course reminders
 
-- [ ] **Colored "choose an elective" note.** Students can technically take electives at any pace, but the curriculum recommends specific semesters for them. In every semester where the curriculum says to take elective courses (קורסי בחירה), show a clearly visible, colored note such as "Choose an elective course" (in Hebrew in the UI). The student should learn this from SlotWise, not from their curriculum.
-- [ ] **Same for general courses.** In every semester where the curriculum says to take a general course (קורס כללי), show the same kind of colored note: "Choose a general course".
-- [ ] Apply both to all programs.
+- [x] **Colored "choose an elective" note.** Students can technically take electives at any pace, but the curriculum recommends specific semesters for them. In every semester where the curriculum says to take elective courses (קורסי בחירה), show a clearly visible, colored note such as "Choose an elective course" (in Hebrew in the UI). The student should learn this from SlotWise, not from their curriculum.
+- [x] **Same for general courses.** In every semester where the curriculum says to take a general course (קורס כללי), show the same kind of colored note: "Choose a general course".
+- [x] Apply both to all programs.
+  - *Done:* every program's curriculum file carries `semester_slots` (2026-09-27). The courses step shows a gold note ("בסמסטר הזה מומלץ לבחור …", `app.courses.semesterNotes` in `src/strings.json`) in the semesters the curriculum names, and one quiet info line where it says "any semester" (`docs/DESIGN.md` → Courses → Semester notes).
 
 ## 4. Specializations (מסלולי התמחות)
 
@@ -43,58 +45,63 @@ Several programs split into specializations, and the courses offered (mandatory 
 
 *Interim, 2026-09-25:* the generic "at least one course from each cluster" rule is now shown only where the curriculum states it (Software, Information Systems) and comes from the program's data file; Industrial and Applied Math show no rule until their real rules are added with the courses-step work.
 
+*Done:* the specialization picker is in step 1 for Civil and Industrial (from semester 3), Mechanical (from semester 5) and Electrical (from semester 7), served by `_specialization_public()` in `src/web/api.py` from each program's `specialization` block. Courses mandatory only in the chosen specialization carry a "חובה בהתמחות X" badge, and elective clusters and rules are filtered by specialization and route (`docs/DESIGN.md` → Program, year and semester; Courses).
+
 ### 4.1 Civil Engineering
-- [ ] Let the student choose their specialization, and adjust the offered courses accordingly.
-- [ ] Mark courses that are mandatory in the chosen specialization with a note like "Mandatory in the X specialization".
-- [ ] Filter the elective courses by specialization group, and show the same explanation the curriculum gives: electives are organized in groups, there is a maximum of X credits (נ"ז) per group, and the student must take at least 2 courses. Take the exact rules and numbers from the curriculum.
+- [x] Let the student choose their specialization, and adjust the offered courses accordingly.
+- [x] Mark courses that are mandatory in the chosen specialization with a note like "Mandatory in the X specialization".
+- [x] Filter the elective courses by specialization group, and show the same explanation the curriculum gives: electives are organized in groups, there is a maximum of X credits (נ"ז) per group, and the student must take at least 2 courses. Take the exact rules and numbers from the curriculum.
+  - *Note:* the curriculum prints no per-group credit maximum for Civil; it prints minimum course counts (group 1 ≥ 2, group 2 ≥ 1) and approximate totals ("כ-9", "כ-14"). Those are what the data holds (`docs/PROGRAM_FINDINGS.md` §1).
 
 ### 4.2 Electrical Engineering
-- [ ] Read the curriculum carefully and determine **when** the specialization is chosen — from the start of studies, or only from a specific semester.
-- [ ] Based on the semester the student selects, require them to pick a specialization when it's relevant (e.g. if the specialization applies from year 4, a student entering year 4 must choose one), so the app knows which courses to offer.
-- [ ] Mandatory courses and electives should both be filtered by the specialization, with notes like in Civil Engineering.
+- [x] Read the curriculum carefully and determine **when** the specialization is chosen — from the start of studies, or only from a specific semester.
+- [x] Based on the semester the student selects, require them to pick a specialization when it's relevant (e.g. if the specialization applies from year 4, a student entering year 4 must choose one), so the app knows which courses to offer.
+- [x] Mandatory courses and electives should both be filtered by the specialization, with notes like in Civil Engineering.
 
-- *Decided 2026-09-26 (user):* sections 1–6 of the curriculum are common to everyone; the specialization and the design route are chosen from semester 7. The curriculum does not state this outright; it follows from its structure, and the user confirmed it. Rules:
+- *Decision (2026-09-26):* sections 1–6 of the curriculum are common to everyone; the specialization and the design route are chosen from semester 7. The curriculum does not state this outright; it follows from its structure. Rules:
   - **Main specialization:** ≥ 20 credits, with ≥ 4 core courses (Computers: ≥ 6 core, 3 hardware and 3 software).
   - **Secondary specialization:** ≥ 10 credits, with ≥ 3 core courses. Only for the research (מחקרי) and final-project (פרויקט גמר) routes.
   - Up to 3 credits from the multidisciplinary strip.
   - UI: see `docs/DESIGN.md` → Program, year and semester.
 
 ### 4.3 Industrial Engineering & Management, and Mechanical Engineering
-- [ ] Both are organized by specializations as well. Apply the same approach: determine from the curriculum when the specialization is chosen, require the choice at the right point, and adjust mandatory courses, elective filtering and notes accordingly.
+- [x] Both are organized by specializations as well. Apply the same approach: determine from the curriculum when the specialization is chosen, require the choice at the right point, and adjust mandatory courses, elective filtering and notes accordingly.
+  - *Done:* Industrial from semester 3, with its "by the end of year 1" line and a route picker from semester 7; Mechanical from semester 5.
 
 ### 4.4 General
-- [ ] Check every other program for specializations that aren't handled yet, and report what you find before implementing.
-  - *Decided 2026-09-26 (user):* **Biotechnology** has no elective data, so no elective rules are shown for it.
-- [ ] Keep the specialization picker consistent across programs (same component, same place in the flow, per `docs/DESIGN.md`).
+- [x] Check every other program for specializations that aren't handled yet, and report the findings before implementing.
+  - *Done:* reported in `docs/PROGRAM_FINDINGS.md`. Software, Information Systems, Applied Mathematics and Biotechnology have no specializations.
+  - *Decision (2026-09-26):* **Biotechnology** has no elective data, so no elective rules are shown for it.
+- [x] Keep the specialization picker consistent across programs (same component, same place in the flow, per `docs/DESIGN.md`).
 
 ## 5. The "other program — not relevant" option
 
-- [ ] There's an option for "another program — not relevant". It's unclear what purpose it serves. Explain what it currently does and in which cases a student would need it. If it has no real use, propose removing it — ask before removing.
-  - *Decided 2026-09-26 (user):* keep it, relabelled "לא מופיע ברשימה — עבודה מהקטלוג בלבד". See `docs/PROGRAM_FINDINGS.md` §9 for what it does.
-  - *Decided 2026-09-27 (user):* relabelled "מסלול אחר". Behaviour unchanged.
+- [x] There's an option for "another program — not relevant". It's unclear what purpose it serves. Explain what it currently does and in which cases a student would need it. If it has no real use, propose removing it.
+  - *Decision (2026-09-26):* keep it, relabelled "לא מופיע ברשימה — עבודה מהקטלוג בלבד". See `docs/PROGRAM_FINDINGS.md` §9 for what it does.
+  - *Decision (2026-09-27):* relabelled "מסלול אחר". Behaviour unchanged.
 
 ## 6. Credit-total mismatches (moved out of the UI)
 
-*Moved 2026-09-27.* Until now the courses step showed each of these explanations in full under "מומלצים לסמסטר X". Per `docs/DESIGN.md` (principle 6, and Courses → Credit-total mismatch) the interface now shows only "סך הנקודות המומלץ לסמסטר הזה שונה בין השנתון לידיעון". The texts below are the complete explanations, copied verbatim; they also remain in each semester's `note` in the data file. These are the semesters whose `reconciles` is `false`.
+*Moved 2026-09-27.* Until now the courses step showed each of these explanations in full under "מומלצים לסמסטר X". Per `docs/DESIGN.md` (principle 6, and Courses → Credit-total mismatch) the interface now shows only "סך הנקודות המומלץ לסמסטר הזה שונה בין השנתון לידיעון". These are the semesters whose `reconciles` is `false`: in each, the printed total differs from the sum of the rows. SlotWise keeps the rows as printed, publishes the semester with `reconciles: false`, and shows that one-line note. The texts below are the full explanations from each semester's `note` in the data file, with the wording made neutral; the figures are unchanged.
 
 - **הנדסה אזרחית, סמסטר 7** (`data/curricula/civil.json`, `semesters.7.note`):
-  > שורת סה"כ המודפסת היא טווח: 10-12.5 נ"ז (ליבה משותפת 7 + שורת "קורסי חובה בהתמחות" המודפסת 3.0-5.5 נ"ז). בפועל חפיפת המסלולים בסמסטר זה: מבנים 6 / ניהול הבנייה 3 נ"ז, כלומר 10–13 נ"ז. אי-התאמה: קצה הטווח העליון המודפס הוא 12.5 נ"ז אך בלוק מסלול מבנים לסמסטר זה מסתכם ב-6 נ"ז (421411 בטון דרוך 2.5 + 421412 בניית המהנדס 3.5), ולכן הסה"כ האמיתי הוא 13 נ"ז. הטעות היא במקור ולא בחילוץ: סכום חפיפת מסלול מבנים על פני סמסטרים 3-7 הוא 29.0 נ"ז בדיוק, כמודפס בעמוד "תוכניות הלימודים" ("24.0 – 29.0 נ"ז לימודי התמחות"); עם 5.5 במקום 6.0 הוא היה יוצא 28.5. הליבה המשותפת עצמה כן מסתדרת (10 − 3.0 = 12.5 − 5.5 = 7.0 נ"ז).
+  > שורת סה"כ המודפסת היא טווח: 10-12.5 נ"ז (ליבה משותפת 7 + שורת "קורסי חובה בהתמחות" המודפסת 3.0-5.5 נ"ז). בפועל חפיפת המסלולים בסמסטר זה: מבנים 6 / ניהול הבנייה 3 נ"ז, כלומר 10–13 נ"ז. אי-התאמה: קצה הטווח העליון המודפס הוא 12.5 נ"ז אך בלוק מסלול מבנים לסמסטר זה מסתכם ב-6 נ"ז (421411 בטון דרוך 2.5 + 421412 בניית המהנדס 3.5), ולכן סכום השורות הוא 13 נ"ז. ההפרש נמצא בשורת הסה"כ המודפסת ולא בחילוץ: סכום חפיפת מסלול מבנים על פני סמסטרים 3-7 הוא 29.0 נ"ז בדיוק, כמודפס בעמוד "תוכניות הלימודים" ("24.0 – 29.0 נ"ז לימודי התמחות"); עם 5.5 במקום 6.0 הוא היה יוצא 28.5. הליבה המשותפת עצמה תואמת את הסכום (10 − 3.0 = 12.5 − 5.5 = 7.0 נ"ז).
 - **הנדסת ביוטכנולוגיה, סמסטר 6** (`data/curricula/biotech.json`, `semesters.6.note`):
   > שורת הסה"כ המודפסת היא 17.5 נ"ז, והסכום של השורות בעמודה הוא 15.5. המסמך מדפיס את 41197 (ביואינפורמטיקה ובינה מלאכותית) פעמיים באותה עמודה, והסה"כ המודפס סופר אותו פעמיים. כאן הוא נספר פעם אחת.
 - **הנדסת ביוטכנולוגיה, סמסטר 8** (`data/curricula/biotech.json`, `semesters.8.note`):
   > הסה"כ המצטבר המודפס מחייב 23 נ"ז בסמסטר זה, והמסמך מונה בו קורס חובה אחד בלבד (41750, 16 נ"ז). ההפרש הוא קורסי בחירה, שהמסמך הזה — תוכנית קורסי החובה — אינו מפרט.
 - **הנדסת מכונות, סמסטר 2** (`data/curricula/mechines.json`, `semesters.2.note`):
-  > לא מסתדר. סכום השורות המחולצות = 22.0 נ"ז (או 19.5 בלי 22705), מול טווח מודפס 18.5-21.0 - עודף קבוע של 1.0 נ"ז בשני קצות הטווח. רוחב הטווח (2.5 נ"ז) מוסבר בדיוק על ידי 22705, אבל הפער של 1.0 נ"ז אינו מוסבר על ידי אף קבוצת חלופות בטבלה, וכל שורה בפני עצמה עקבית (נ"ז = ה + 0.5*(ת+מ)). גם ה המודפס (13-14) נמוך ב-1 מהמחושב (14-15). ההערכה: שורת הסה"כ מיושנת ביחס לשורת קורס שעודכנה - מהקובץ הזה לבדו אי אפשר להכריע איזו.
+  > הסה"כ המודפס שונה מסכום השורות. סכום השורות המחולצות = 22.0 נ"ז (או 19.5 בלי 22705), מול טווח מודפס 18.5-21.0 - הפרש קבוע של 1.0 נ"ז בשני קצות הטווח. רוחב הטווח (2.5 נ"ז) מוסבר בדיוק על ידי 22705, אבל הפער של 1.0 נ"ז אינו מוסבר על ידי אף קבוצת חלופות בטבלה, וכל שורה בפני עצמה עקבית (נ"ז = ה + 0.5*(ת+מ)). גם ה המודפס (13-14) נמוך ב-1 מהמחושב (14-15). ייתכן ששורת הסה"כ ושורת קורס עודכנו בנפרד; מהמסמך לבדו אי אפשר לדעת.
 - **הנדסת מכונות, סמסטר 4** (`data/curricula/mechines.json`, `semesters.4.note`):
-  > לא מסתדר. סכום השורות המחולצות = 22.0 נ"ז מול 21.0 נ"ז מודפס - עודף של 1.0 נ"ז. גם ה המחושב (16) גבוה ב-1 מהמודפס (15), בעוד ת (10) ומ (2) תואמים במדויק. כלומר לסכום המודפס חסרים בדיוק שיעור הרצאה אחד ו-1.0 נ"ז. אין בסמסטר קבוצת חלופות שיכולה להסביר זאת; כנראה סכום מיושן.
+  > הסה"כ המודפס שונה מסכום השורות. סכום השורות המחולצות = 22.0 נ"ז מול 21.0 נ"ז מודפס - הפרש של 1.0 נ"ז. גם ה המחושב (16) גבוה ב-1 מהמודפס (15), בעוד ת (10) ומ (2) תואמים במדויק. כלומר הסכום המודפס קטן בדיוק בשעת הרצאה אחת וב-1.0 נ"ז. אין בסמסטר קבוצת חלופות שיכולה להסביר זאת; מהמסמך לבדו אי אפשר לדעת מה מקור ההפרש.
 - **הנדסת מכונות, סמסטר 5** (`data/curricula/mechines.json`, `semesters.5.note`):
-  > לא מסתדר. קורסי הליבה המשותפים (track ריק) = 15.0 נ"ז, וזה מה שמופיע בשדה total. קורסי החובה בהתמחות מוסיפים 3.0 נ"ז (תכן וייצור / ביומכניקה) או 3.5 נ"ז (מכטרוניקה / תעשייה מתקדמת), כלומר 18.0-18.5 נ"ז בסך הכל, מול טווח מודפס 18.5-19.5. שורת ההשמה "קורסי חובה בהתמחות" עצמה מודפסת 2.5-3.5 נ"ז בעוד טבלאות המסלולים נותנות 3.0-3.5. הגבול העליון המודפס (19.5) אינו בר-השגה באף אחד מארבעת המסלולים.
+  > הסה"כ המודפס שונה מסכום השורות. קורסי הליבה המשותפים (track ריק) = 15.0 נ"ז, וזה מה שמופיע בשדה total. קורסי החובה בהתמחות מוסיפים 3.0 נ"ז (תכן וייצור / ביומכניקה) או 3.5 נ"ז (מכטרוניקה / תעשייה מתקדמת), כלומר 18.0-18.5 נ"ז בסך הכל, מול טווח מודפס 18.5-19.5. שורת ההשמה "קורסי חובה בהתמחות" עצמה מודפסת 2.5-3.5 נ"ז בעוד טבלאות המסלולים נותנות 3.0-3.5. הגבול העליון המודפס (19.5) אינו בר-השגה באף אחד מארבעת המסלולים.
 - **הנדסת מכונות, סמסטר 7** (`data/curricula/mechines.json`, `semesters.7.note`):
-  > לא מסתדר. קורסי הליבה המשותפים = 9.0 נ"ז (22900 + 22921), וזה מה שמופיע בשדה total. קורסי החובה בהתמחות מוסיפים 2.5-3.0 נ"ז, כלומר 11.5-12.0 נ"ז בסך הכל, מול טווח מודפס 14.5-15. הפער הוא 3.0 נ"ז בדיוק, ושעות הסה"כ המודפסות (ה=4, ת=2-3, מ=1-3) עודפות בדיוק ב-ה=2, ת=1, מ=1 מעל המחושב. כלומר הסכום המודפס דורש קורס נוסף של 2/1/1 = 3.0 נ"ז שאינו מופיע בשום טבלה בפרק. מהקובץ הזה לבדו אי אפשר לדעת אם שורה חסרה או שהסכום מיושן.
+  > הסה"כ המודפס שונה מסכום השורות. קורסי הליבה המשותפים = 9.0 נ"ז (22900 + 22921), וזה מה שמופיע בשדה total. קורסי החובה בהתמחות מוסיפים 2.5-3.0 נ"ז, כלומר 11.5-12.0 נ"ז בסך הכל, מול טווח מודפס 14.5-15. הפער הוא 3.0 נ"ז בדיוק, ושעות הסה"כ המודפסות (ה=4, ת=2-3, מ=1-3) גבוהות בדיוק ב-ה=2, ת=1, מ=1 מהמחושב. כלומר הסכום המודפס כולל קורס נוסף של 2/1/1 = 3.0 נ"ז שאינו מופיע בשום טבלה בפרק. מהמסמך לבדו אי אפשר לדעת מה מקור ההפרש.
 
 ## 7. Card and cluster notes shortened for the UI
 
-*Done 2026-09-27, approved by the user.* Per `docs/DESIGN.md` principle 6 these notes were shortened (or emptied) in the data files. The original texts are kept here verbatim, since the notes themselves were changed at the source.
+*Done 2026-09-27.* Per `docs/DESIGN.md` principle 6 these notes were shortened (or emptied) in the data files. The original texts are kept here verbatim, since the notes themselves were changed at the source.
 
 - `data/curricula/civil.json` — 11063 (סמ' 1)
   - Was: רמת האנגלית נקבעת לפי ציון פסיכומטרי/אמיר"ם באנגלית 85–99. 0 נ"ז.
@@ -293,8 +300,8 @@ Several programs split into specializations, and the courses offered (mandatory 
   - Now: לאחוזון 80 ומעלה, באישור רמ״ח
 - `data/name_corrections.json` — 51170 and 51156 had no name (not in the catalog, not in any elective list). Added 2026-09-27 from `industry.pdf`: 51170 "נושא אישי 1" (p. 13, also p. 14), 51156 "מבוא להנדסת מערכות שירות" (p. 14). Neither line prints credits, so they show "—".
 
-## 8. Inconsistencies inside the curriculum PDFs
+## 8. Differences between sections of a study plan
 
-*Recorded 2026-09-28.* Places where a PDF contradicts itself. The data follows one side on purpose; nothing is missing, and nothing here is to be "fixed" without a decision.
+*Recorded 2026-09-28.* Places where two parts of the same published study plan list a course differently. The data follows one side on purpose; nothing is missing, and changing it needs a decision.
 
-- **Industrial, 51156 "מבוא להנדסת מערכות שירות"** (`industry.pdf`). The final-project route's list of courses from which at least two electives must come (p. 14, shown in the app as "רשימת בחירה מחייבת") marks 51156 as "(אשכול תכן ותפעול)". But 51156 does not appear in the תכן ותפעול cluster's table itself. `data/curricula.json` follows the table, so 51156 is not in that cluster box; it appears only in "רשימת בחירה מחייבת" (final-project route). Data not changed.
+- **Industrial, 51156 "מבוא להנדסת מערכות שירות"** (`industry.pdf`). The final-project route's list of courses from which at least two electives must come (p. 14, shown in the app as "רשימת בחירה מחייבת") marks 51156 as "(אשכול תכן ותפעול)". The תכן ותפעול cluster's table itself does not list it. `data/curricula.json` follows the table, so 51156 is not in that cluster box; it appears only in "רשימת בחירה מחייבת" (final-project route). Data not changed.

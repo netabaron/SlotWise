@@ -146,8 +146,9 @@ of about the measured count + 10%:
 
 For comparison, the old full enumeration's count pass alone was 960,944 nodes
 for civil year 1 on the real catalog. The clock stays only as a 10 s safety net:
-more than 5× the slowest request measured (industrial required, 0.84–1.8 s),
-and half of `SOLVE_DEADLINE_S`.
+more than 4× the slowest request in the §3 table (industrial year 1 required,
+2.32 s on the real 2026-10-18 catalog; other runs of the same request measured
+0.84–1.8 s, catalog not recorded), and half of `SOLVE_DEADLINE_S`.
 
 None of these comes near the 20 s deadline (`SOLVE_DEADLINE_S`), which is a
 safety net only.

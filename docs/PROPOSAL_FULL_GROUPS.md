@@ -2,17 +2,21 @@
 
 **Not implemented. Decided 2026-10-02: deferred; the measurements stay here for a future decision.**
 
+> **Later changes:** pinning was removed (2026-10-09) and the `_kind_index` bug
+> described in §5 (Linked groups) was fixed (2026-10-03); measurements here
+> predate both.
+
 Written 2026-10-02. Line references are to commit `95be9df`, the code at the
 time of writing. It replaces the penalty proposal from earlier the same day.
 **A proposal only: no code has changed.** It touches the solver, which is out of
-scope unless asked. You asked for this written proposal first.
+scope unless asked. Requested as a written proposal first.
 
 ## In short
 
 * A group the yedion marks `הקורס מלא` cannot be registered for, so it is
   **never chosen**. There is one exception: a group in the student's
-  **remembered schedule**, which is the alternative they last selected. I also
-  recommend keeping groups the student had already **pinned**.
+  **remembered schedule**, which is the alternative they last selected. The
+  proposal also recommends keeping groups the student had already **pinned**.
 * The remembered schedule is a new field in the saved state. It is sent to
   `/api/solve` as a new field, `chosen`, with the same shape as `pinned`.
 * The exclusion belongs **in the engine, as a filter on candidate groups**, the
@@ -29,24 +33,35 @@ scope unless asked. You asked for this written proposal first.
   left out, and #1 stays #1 in all of them.
 * **Tests:** most of the protected browser tests would fail. They open Software
   Engineering semester 5 in a fresh browser, and that selection now has no
-  schedule. Landing this needs your permission to edit them (§8).
-  * I ran the suite with the exclusion switched on in memory, but Claude Code
-    stopped it for low memory. The first half did finish. Most of its failures
-    were browser crashes caused by the memory shortage. The clean ones confirm
-    the pattern: 11 tests in `test_alternatives_browser.py` time out waiting for
-    the alternative cards.
+  schedule. Landing this needs approval to edit them (§8).
+  * A partial test run with the exclusion switched on confirms the pattern:
+    11 tests in `test_alternatives_browser.py` time out waiting for the
+    alternative cards.
 
-## 1. The rules, as I would implement them
+## 1. The rules, as proposed for implementation
 
-These are your five rules, with the details the code forces:
+The five rules came with the request. They are not quoted verbatim anywhere, so
+this list is reconstructed from how the sections below apply them:
+
+1. The alternative the student selects is remembered (§2).
+2. Full groups in the remembered schedule stay allowed, and their blocks are
+   marked "קבוצה מלאה" (§6, Blocks).
+3. In the lecturers step, a full group that is not remembered is disabled
+   (§6, Lecturers step).
+4. A course that cannot be scheduled because its groups are full is left out,
+   with a "לא נכנס" line on the results page (§6, Results page).
+5. Every other full group is excluded from the solve; a fresh browser, with
+   nothing remembered, gets no exception.
+
+The details the code forces:
 
 * **The key is (course, kind, group id).** Group ids repeat across courses, and
   even across kinds of one course. For example, 31403 has lecture 271030310/1 and
   lab 271030310/1.
 * **"Full" means `status_note` is exactly `הקורס מלא`.** `מיועד לחוזרים` and
   `בקורס זה קיימת רשימת המתנה` stay allowed.
-* **Allowed full groups are the remembered schedule's groups**, plus, if you
-  agree (decision 3), groups the student had already pinned.
+* **Allowed full groups are the remembered schedule's groups**, plus, if
+  agreed (decision 3), groups the student had already pinned.
 * **Rule 4 as written tests each component.** §5 shows a course it misses, and a
   variant that tests combinations instead (decision 2).
 
@@ -105,8 +120,8 @@ These are your five rules, with the details the code forces:
 2. **Browsing overwrites.** Looking at #2 makes #2 the remembered schedule. The
    other alternatives stay on screen until the next solve, so the student can
    still go back to #1. After any edit or reload, though, #1's full groups that
-   are not in #2 are excluded for good. That follows from rule 1, so I would
-   keep it and document it.
+   are not in #2 are excluded for good. That follows from rule 1, so the
+   recommendation is to keep it and document it.
 
 3. **Saved state from before the release has no field.** Its first solve would
    exclude groups the student may already be registered in. Rule 2 would protect
@@ -314,8 +329,8 @@ These are your five rules, with the details the code forces:
   on a full group that is not remembered would leave no candidates, which means
   "no possible schedule".
 * **Decision 3, two options:**
-  * **(a) An existing pin counts as allowed, like the remembered schedule.** I
-    recommend this. A pin is the student's explicit choice of that group.
+  * **(a) An existing pin counts as allowed, like the remembered schedule.**
+    Recommended. A pin is the student's explicit choice of that group.
     * The lecturers step already shows a pinned group as live even when it is
       dead (`dead = via.ok === false && !isPinned`, app.js:6473), so the student
       can unpin it. After that it is disabled.
@@ -342,7 +357,7 @@ These are your five rules, with the details the code forces:
   for a course that is left out (app.js:7315).
   * An excluded first choice is named, without the reason.
   * An excluded lower-ranked lecturer is not mentioned at all.
-  * I would accept both.
+  * Both are acceptable.
 
 ## 6. The interface
 
@@ -359,7 +374,7 @@ These are your five rules, with the details the code forces:
     disabled, colour through `--mut` and `--bd`, and no opacity (style.css:1948-1958;
     the disabled pin at style.css:1999; guarded by `test_no_opacity_on_text.py`).
 * **New string:** `app.lecturers.row.fullLine` = "הקבוצה מלאה". The blocks keep
-  `app.grid.groupFull` = "קבוצה מלאה", as your rule 2 says.
+  `app.grid.groupFull` = "קבוצה מלאה", as rule 2 says.
 * **A missing viability entry counts as ok today** (app.js:2024-2032).
   * Viability is skipped above 300 groups, and it is empty on some infeasible
     exits.
@@ -400,7 +415,7 @@ the line for courses with no fixed time, and the details panel.
 
 ## 7. Measurements
 
-**Method.** I used the 16 request bodies from the penalty proposal: the exact body
+**Method.** The measurements use the 16 request bodies from the penalty proposal: the exact body
 the page sends after "restore recommended", semester א. Each went through the
 real `/api/solve` with an empty store and the shipped catalog (nightly build
 2026-09-30, `59a8cfc`), plus two in-memory patches:
@@ -638,45 +653,16 @@ disabled for another reason · live.
 
 ## 8. Tests
 
-### What was run, and what was not
+### What was run
 
-I started the full suite with the exclusion switched on in memory. The patch was
-a pytest plugin outside the repo: rule 5 on every `/api/solve`, `/api/courses`
-untouched. It ran with 2 workers instead of 3, because only about 1 GB of memory
-was free.
-
-**It ran on the local store, not the fixture store** (corrected 2026-10-02, after
-the fact).
-* I copied `data/db` aside instead of moving it, and
-  `scripts/seed_dev_data.py --fixture` does not overwrite existing files without
-  `--force` (seed_dev_data.py:54-56).
-* So the seed changed nothing, and the run read the real local `data/db`. The
-  local store was never modified.
-* The conclusion below holds anyway. The 11069 × 61832 clash is the same in the
-  local store, and the root cause was confirmed separately on the frozen
-  fixture (the table further down).
-
-What happened:
-
-* The first half, 34 files, finished: **22 failed, 577 passed, 30 errors.**
-* Claude Code then stopped the run because the system was critically low on
-  memory. **The second half never ran.**
-* Afterwards I restored `data/db`: all 23 files have hashes identical to the
-  backup. I also stopped the test processes the stopped run had left behind.
-
-The first half is **not a clean measurement:**
-
-* **33 of the 46 tracebacks** are Chromium crashing or Playwright failing to
-  start ("Target crashed", `PlaywrightContextManager … _playwright`). That is the
-  memory shortage, not the code.
-* **The clean signal: 11 tests in `test_alternatives_browser.py`** time out
-  waiting for `#alt-cards .alt-card`. The page opens Software Engineering
-  semester 5 and gets no schedule. The module's other 13 tests crashed, so they
-  tell nothing either way.
-* **Two assertion failures in `test_hosted_missing_groups.py`** test
-  `/api/courses`, which the patch does not touch. They are the known DEFERRED.md
-  item "Tests that start a server read the real `data/db`", caused by the local
-  store above. They are unrelated to the exclusion.
+The suite was run with the exclusion switched on (rule 5 on every `/api/solve`,
+`/api/courses` untouched, applied by a test-only patch outside the repo). Only
+part of it completed, so it is not a clean measurement. The result that matters:
+**11 tests in `test_alternatives_browser.py` time out waiting for
+`#alt-cards .alt-card`**, because the page opens Software Engineering semester 5
+and gets no schedule. The other failures in the partial run were environment
+failures (browser start-up) or a known, unrelated DEFERRED.md item ("Tests that
+start a server read the real `data/db`").
 
 **The root cause, confirmed with the real engine** on the frozen test fixture,
 browser-free, in one process:
@@ -691,16 +677,16 @@ browser-free, in one process:
 
 ### Protected tests that would fail
 
-CLAUDE.md lets only `test_rendered_copy_browser.py` and `test_lunch_window.py` be
-edited freely, and `test_design_tokens.py` only to follow DESIGN value changes.
-Every other file below is protected. "Run" marks what the stopped run confirmed;
-"reading" marks what comes from reading the test.
+The project's test policy lets only `test_rendered_copy_browser.py` and
+`test_lunch_window.py` be edited freely, and `test_design_tokens.py` only to
+follow DESIGN value changes. Every other file below is protected. "Run" marks
+what the partial run confirmed; "reading" marks what comes from reading the test.
 
 * **Tests that open Software Engineering semester 5 in a fresh browser and need
   it to have a schedule.** Some wait for the cards or the grid; others use fixed
   waits.
-  * `test_alternatives_browser.py`, all 24. In the run, 11 timed out waiting for
-    the cards and the other 13 crashed. (Reading.)
+  * `test_alternatives_browser.py`, all 24. In the partial run, 11 timed out
+    waiting for the cards; the other 13 did not complete. (Reading.)
   * `test_results_page_browser.py`, the whole module, 19 tests (reading)
   * `test_results_status_browser.py`, its 12 browser tests (reading)
   * `test_missing_lecturers_browser.py`, 4 (reading)
@@ -713,7 +699,7 @@ Every other file below is protected. "Run" marks what the stopped run confirmed;
   * `test_study_days.py`, 3. They expect the "מינימום" tag on 4, or a 4 in the
     warning. (Reading.)
   * `test_rendered_copy_browser.py`, the tests that wait for the grid (editable)
-* **`test_lecturers_step.py` (reading; these crashed in the run):**
+* **`test_lecturers_step.py` (reading; these did not complete in the partial run):**
   * `test_pinned_row_is_course_tinted_and_dead_row_is_dimmed_without_opacity[light,dark]`
     fails early. In an infeasible result every row is dead, and a dead row's pin
     ignores clicks (app.js:6602-6608). So the pin never takes, and the test fails
@@ -756,8 +742,8 @@ Every other file below is protected. "Run" marks what the stopped run confirmed;
 tests. The smallest edit per module would seed a remembered schedule into
 localStorage before opening the page, which also exercises rule 2. The other
 option is to switch those modules to a selection that stays feasible. Either way
-it needs your permission, as CLAUDE.md requires. Confirming the full list needs a
-clean run on the fixture store, with memory headroom.
+it needs approval under the project's test policy. Confirming the full list needs
+a clean full run on the fixture store.
 
 ### New tests (new files)
 
@@ -786,7 +772,7 @@ clean run on the fixture store, with memory headroom.
   * the "לא נכנס" line;
   * the one-time migration solve.
 
-## 9. Decisions for you
+## 9. Decisions needed
 
 1. **The 4 selections that become infeasible**, Software Engineering semester 5
    among them, for every student with nothing remembered.
@@ -815,7 +801,7 @@ clean run on the fixture store, with memory headroom.
      sends.
    * The alternative: always.
 7. **The engine change.** A `Preferences` field and a candidate filter count as a
-   solver change. It needs your explicit go-ahead.
+   solver change. It needs an explicit go-ahead.
 8. **Protected tests** (§8).
 
 If approved, it would land as separate commits:

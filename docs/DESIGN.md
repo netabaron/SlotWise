@@ -1,6 +1,6 @@
 # SlotWise UI redesign
 
-This document is the source of truth for the SlotWise redesign. Implement it in the phases listed at the end, one phase per commit. Where this document and the current code disagree, this document wins; where it is silent, keep the current behaviour.
+Describes the shipped design. It was implemented in the phases listed at the end. Where it is silent, the earlier behaviour was kept.
 
 ## Principles
 
@@ -57,7 +57,7 @@ Where it appears, always and only for a full group (`isFullGroup()`, `status_not
 
 ### Type
 
-- Family: **Heebo** (Google Fonts), weights 400, 500, 600, 700, 800. Fallback: `system-ui, sans-serif`.
+- Family: **Heebo** (OFL, self-hosted), weights 400, 500, 600, 700, 800. Fallback: `system-ui, sans-serif`.
 - Scale: step title 20px/800; results heading 18px/800; wordmark 26px (23px on narrow screens) in DM Serif Display, see Logo and favicon; body 13–14px/400–500; secondary 12–13px; tiny labels 11px.
 - Sentence case everywhere. No all-caps labels.
 
@@ -131,7 +131,7 @@ The timetable column (decided 2026-10-03; supersedes "sticky below the header, a
 └──────────────────────────────┴───────────────────────────────┘
 ```
 
-On wide screens the "בנה מערכת" button, the floating bar (`#sticky-bar`) and the settings pills are not shown: the steps are on screen and the timetable is always current. The "הצג מערכת" overlay is not reachable there either (its button lives in the floating bar); if it is open when the window widens past the breakpoint, it closes. On narrow screens the floating bar and the overlay stay as they are today until Phase 8. While a solve is running, the timetable header row shows a quiet "מעדכן…" in `--sec` (was `--mut` until 2026-10-12, see Quality floor) next to "5 מערכות מובילות" instead of the build button.
+On wide screens the "בנה מערכת" button, the floating bar (`#sticky-bar`) and the settings pills are not shown: the steps are on screen and the timetable is always current. The "הצג מערכת" overlay is not reachable there either (its button lives in the floating bar); if it is open when the window widens past the breakpoint, it closes. On narrow screens the floating bar and the overlay stayed until Phase 8, which replaced them with the bottom bar (Scroll behaviour, item 4) and removed the overlay. While a solve is running, the timetable header row shows a quiet "מעדכן…" in `--sec` (was `--mut` until 2026-10-12, see Quality floor) next to "5 מערכות מובילות" instead of the build button.
 
 **Narrow screens (<1200px, including phones): one scrolling column.** Steps first, then the "בנה מערכת" button, then the results section (settings pills, alternatives, timetable, legend, details) below.
 
@@ -268,7 +268,7 @@ Items 2–5 below were decided 2026-09-30 and **supersede** the earlier text of 
 7. **Course legend:** color, name, credits. Hovering a legend chip greys out every other course's blocks with colour, not opacity: fill and border in neutral tokens, text in `--mut` — the same treatment as the dimmed group rows in the lecturers step. On touch screens, tapping a chip toggles the same state, and tapping again clears it. (Decided 2026-10-01; supersedes "dims all other blocks to 18% opacity", since opacity on text is banned by `tests/test_no_opacity_on_text.py`.)
 8. **Lesson details:** clicking a block outlines it in its course color and shows lecturer, day and time, room and group number in a details panel next to the legend. For an overlap (decided 2026-10-10) the panel shows both lessons, and under each lesson whose attendance switch is off: "השיעור הזה מסומן בלי חובת נוכחות. אם יש בו חובה, הדליקו את המתג בשלב המרצים." The overlap list above the timetable names those lessons as "מסומן בלי חובת נוכחות"; neither says the student marked them. **On wide screens** (decided 2026-10-03) the panel takes the legend's place, in the legend's height, with its fields side by side, so opening it never changes the timetable's size or moves a block; closing it brings the legend back.
 
-Items 6 and 8 are unchanged by the 2026-09-30 decisions; item 7 was revised on 2026-10-01. The sticky bar and the "הצג מערכת" overlay are not changed in Phases 5–6. On wide screens they are decided (2026-10-03, see Layout); on narrow screens they are decided with Phase 8.
+Items 6 and 8 are unchanged by the 2026-09-30 decisions; item 7 was revised on 2026-10-01. The sticky bar and the "הצג מערכת" overlay were not changed in Phases 5–6. Both were later removed on every width (2026-10-03 for wide screens, see Layout; Phase 8 for narrow screens, see Scroll behaviour, item 4).
 
 **Print** (decided 2026-09-30). The printed sheet is the timetable on portrait A4, and every block keeps all three lines: nothing is dropped or clipped on paper either. To fit the week on one page, the block font on paper scales down in 0.5px steps from 13px, with a floor of 10px, and the hour height is re-measured from the content at each step. This is the one exception to the 13px block-text floor, and it applies to print only; the screen stays at 13px. If the week does not fit even at 10px, the sheet prints at 13px on two pages. The wide-screen fitting (Layout, "The whole week fits the user's screen") never reaches paper: a block shortened on screen prints with all three lines (decided 2026-10-03). The empty-day header stays as it is. Room codes never wrap mid-code ("L 706" stays on one line). Measured on Software Engineering semester 5: one page at 10.5px.
 
@@ -328,20 +328,20 @@ Decided 2026-10-20, after measuring first-year selections that ended in gunicorn
 
 ## Implementation phases
 
-Each phase is its own commit, keeps all existing tests green, adds tests where behaviour changes, and is checked in the browser in both modes and at phone width before moving on.
+Each phase was its own commit, kept all existing tests green, added tests where behaviour changed, and was checked in the browser in both modes and at phone width before moving on. **Status: all phases below are done.**
 
-1. **Tokens and type.** Introduce the color tokens for both modes and Heebo. No layout changes.
-2. **Stepper.** General step behaviour: completed/active/upcoming states, remove the progress pills and the per-step summary line while open, animated open/close.
-3. **Study days** step as specified.
-4. **Lecturers** step as specified.
-   - **Courses step** as specified under Steps → Courses. Now includes specializations (the pickers under Program, year and semester, the specialization badge, the semester notes and the elective requirements). *Research done; to be built after its data work (specialization, elective-rule and semester-slot data in the program files).* Listed after Phase 4 without a number of its own, so that the phase numbers referenced elsewhere (e.g. "Phase 8") stay valid.
-5. **Results page** (updated 2026-09-30): settings pills (item 1, narrow screens only), three-line blocks, content-driven hour height with no dropped lines, the fit pill and the "מה הוריד מההתאמה" line, stats pills, legend, the no-fixed-time line.
-6. **Alternatives** (updated 2026-09-30): 5 preview cards with the differentiator label, the 4 sort options, previous/next, removal of the tabs and the "מה ההבדל?" comparison table, the move animation, lesson details.
-7. **Wide layout** (updated 2026-10-03): side-by-side steps and the one-viewport sticky timetable column at ≥1200px, with the four-step fitting order, the lesson details in the legend's place, the empty-week state and "מעדכן…"; hiding the build button, floating bar, "הצג מערכת" overlay and settings pills there. Print stays all three lines at every screen size, with a test that proves it from a window where the screen shortens blocks.
-8. **Scroll behaviour** as specified, per layout.
-9. **Mobile and accessibility pass** across everything above.
+1. **Tokens and type.** *Done.* Introduce the color tokens for both modes and Heebo. No layout changes.
+2. **Stepper.** *Done.* General step behaviour: completed/active/upcoming states, remove the progress pills and the per-step summary line while open, animated open/close.
+3. **Study days** step as specified. *Done.*
+4. **Lecturers** step as specified. *Done.*
+   - **Courses step** as specified under Steps → Courses. *Done.* Includes specializations (the pickers under Program, year and semester, the specialization badge, the semester notes and the elective requirements), built after its data work (specialization, elective-rule and semester-slot data in the program files). Listed after Phase 4 without a number of its own, so that the phase numbers referenced elsewhere (e.g. "Phase 8") stay valid.
+5. **Results page** (updated 2026-09-30): *Done.* Settings pills (item 1, narrow screens only), three-line blocks, content-driven hour height with no dropped lines, stats pills, legend, the no-fixed-time line. The fit pill and the "מה הוריד מההתאמה" line shipped here and were later removed or replaced (historical: fit percentage removed in Phase 10; the line became "מה פחות טוב במערכת הזו").
+6. **Alternatives** (updated 2026-09-30): *Done.* 5 preview cards with the differentiator label, the 4 sort options, previous/next, removal of the tabs and the "מה ההבדל?" comparison table, the move animation, lesson details.
+7. **Wide layout** (updated 2026-10-03): *Done.* Side-by-side steps and the one-viewport sticky timetable column at ≥1200px, with the four-step fitting order, the lesson details in the legend's place, the empty-week state and "מעדכן…"; hiding the build button, floating bar, "הצג מערכת" overlay and settings pills there. Print stays all three lines at every screen size, with a test that proves it from a window where the screen shortens blocks.
+8. **Scroll behaviour** as specified, per layout. *Done.*
+9. **Mobile and accessibility pass** across everything above. *Done* (Part A below; Part C decisions under Quality floor).
    - **Part A: the timetable as a day list below 1000px** (decided 2026-10-08; breakpoint 2026-10-10; Results page, item 5, "Below 1000px: a list by day"). Supersedes "decide how timetable blocks show all three lines at phone width (e.g. horizontal scroll with a minimum column width, or one day at a time with day tabs)" (2026-09-30). Protected tests change (approved 2026-10-10), each keeping what it proves: tests of grid behaviour at phone width move to 1024 wide, where the narrow grid still shows, and the room-code test to 1000, the narrowest width where the grid shows; full-view and phone-header tests stay at 390/360 and wait for the results instead of the grid, and compare the sheet with the day list where they compared it with the in-page grid; tests that print from A4 width wait for the results the same way, and tests that narrowed the window to 760 or 900 and measured the grid narrow it to 1000.
-10. **Lecturer order** (decided 2026-10-09): the priority order (Lecturers, "How a ranking chooses"), ranking per kind, pinning removed from the step and from `/api/solve`, saved pins converted to ranks, the fit percentage removed, and "מה פחות טוב במערכת הזו" in priority order. Unlike the phases above it changes protected tests, each one listed and approved before it is edited.
-11. **Every day counts** (decided 2026-10-09): every day with a lesson counts toward the study-days target (Lecturers, "How a ranking chooses", item 1), and the line about a day without mandatory attendance is removed from the results page together with `skippable_days` in `/api/solve`. The test of that line is deleted (approved 2026-10-09) and replaced by one that the line is gone.
-12. **Attendance starts off** (decided 2026-10-10): the switch starts on only where the yedion says attendance is required (Lecturers, "The switch starts off"), the page sends an explicit `false` for every other kind, and the copy next to the switch and to an overlap says so without mentioning the yedion. Three protected tests change (approved 2026-10-10): the pill test starts from every switch on, the dead-row test turns the 61759 lecture on, and the priority-order test keeps its case with every switch on, so that an alternative still misses a lecturer.
-13. **Full-group warning sign** (decided 2026-10-13): the sign in Tokens, Color, "Warning sign", in its five places, with a new browser test. No protected test changes.
+10. **Lecturer order** (decided 2026-10-09): *Done.* the priority order (Lecturers, "How a ranking chooses"), ranking per kind, pinning removed from the step and from `/api/solve`, saved pins converted to ranks, the fit percentage removed, and "מה פחות טוב במערכת הזו" in priority order. Unlike the phases above it changes protected tests, each one listed and approved before it is edited.
+11. **Every day counts** (decided 2026-10-09): *Done.* every day with a lesson counts toward the study-days target (Lecturers, "How a ranking chooses", item 1), and the line about a day without mandatory attendance is removed from the results page together with `skippable_days` in `/api/solve`. The test of that line is deleted (approved 2026-10-09) and replaced by one that the line is gone.
+12. **Attendance starts off** (decided 2026-10-10): *Done.* the switch starts on only where the yedion says attendance is required (Lecturers, "The switch starts off"), the page sends an explicit `false` for every other kind, and the copy next to the switch and to an overlap says so without mentioning the yedion. Three protected tests change (approved 2026-10-10): the pill test starts from every switch on, the dead-row test turns the 61759 lecture on, and the priority-order test keeps its case with every switch on, so that an alternative still misses a lecturer.
+13. **Full-group warning sign** (decided 2026-10-13): *Done.* the sign in Tokens, Color, "Warning sign", in its five places, with a new browser test. No protected test changes.

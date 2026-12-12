@@ -1,7 +1,11 @@
 # Spec v2 — no-login refresh, attendance-aware scheduling, fetch-on-demand
 
-Four issues raised by the student, in their priority order (functionality first — they explicitly
-said the visual design comes **after** this, so do not spend effort on styling here).
+> **Design spec — implemented; kept as the design record.** The HTTP fetcher is `src/yedion_http.py`,
+> attendance-aware solving is in `src/scheduler.py`, fetch-on-demand is in `src/web/api.py`. For
+> current behaviour see `README.md` and `ARCHITECTURE.md`.
+
+Four issues from early use, in priority order (functionality first — the visual design was to come
+**after** this, so this pass spends no effort on styling).
 
 Read `docs/GROUND_TRUTH.md` §9 first. It changes the premise of the whole scraping layer.
 
@@ -9,7 +13,7 @@ Read `docs/GROUND_TRUTH.md` §9 first. It changes the premise of the whole scrap
 
 ## 1. "Why do some courses say there is no data in the database?"
 
-Not a bug, but bad UX. Only the student's six tracked courses were ever fetched, so every other
+Not a bug, but bad UX. Only the six tracked courses of a sample Software Engineering semester-5 selection were ever fetched, so every other
 course in the semester (e.g. `61759 אוטומטים`, which *is* offered) shows `has_data: false`.
 
 **Fix: fetch on demand.** Now that fetching needs no login (§3 below), checking a course in step 2
@@ -23,9 +27,9 @@ should fetch its groups immediately — a second or two — instead of showing "
 
 ## 2. Attendance is not always mandatory — allow deliberate overlaps
 
-The student's point, and it is correct about how this college works: **lectures often carry no
-attendance requirement**, especially when repeating a course. A student may knowingly register for
-two courses that clash and simply attend one, if that yields a week that ends earlier.
+**Many lessons carry no attendance requirement.** A lesson that does not require attendance may
+overlap another, and a student may knowingly accept that overlap if it yields a week that ends
+earlier.
 
 So a time clash must stop being an absolute veto.
 
@@ -87,10 +91,11 @@ When a group's `note` matches `חובת נוכחות` / `חובה להשתתף`,
 **required** and mark it as coming from the yedion so the UI can say so. Otherwise default to
 required as well — the student opts *out* deliberately, never by accident.
 
-## 3. Refreshing must not require signing in to Citrix
+## 3. Refreshing must not require signing in
 
-**Verified and written up in `docs/GROUND_TRUTH.md` §9: the course search needs no login.** Only
-`Enter_Search` is gated; `S_LOOK_FOR_NOSE` and `S_LOOK_FOR_NOSE_AB` are public.
+**Verified and written up in `docs/GROUND_TRUTH.md` §9: the course-search pages are public and
+read-only; no sign-in is needed.** Only the `Enter_Search` form page asks for sign-in;
+`S_LOOK_FOR_NOSE` and `S_LOOK_FOR_NOSE_AB` are public.
 
 ### New module `src/yedion_http.py`
 
@@ -117,13 +122,13 @@ Rules:
 - Keep the raw dump before parsing, exactly as the Playwright path does.
 - `YearMismatchError` if a page's year is not the requested one — this is the guard that catches
   the missing-warm-up failure mode.
-- Politeness matters *more* now that nothing throttles us: `delay_s` between requests, and never
+- Politeness matters *more* now that nothing on the server side paces the requests: `delay_s` between requests, and never
   loop the catalog over the alphabet (one request returns all of it).
 
 ### Wiring
 
 - `refresh.py` uses `YedionHTTP` **by default**. New flag `--browser` selects the old Playwright
-  path (kept, unchanged, for the day the college gates these endpoints).
+  path (kept, unchanged, in case these pages are ever placed behind sign-in).
 - The `needs_login` exit path (code 2) stops being the normal case. Keep the code and the message
   for the `--browser` path only.
 - `--install-task` now genuinely means unattended: no window, no sign-in.
@@ -143,8 +148,8 @@ summary ("מרענן 6 קורסים…" then "עודכנו 6 קורסים, 0 ש�
 
 ## Out of scope here
 
-**Visual design.** The student said the interface is not attractive but asked to fix functionality
-first. Do not restyle anything in this pass.
+**Visual design.** Functionality came first; the visual redesign followed later (`docs/DESIGN.md`).
+Do not restyle anything in this pass.
 
 ## Tests
 
@@ -158,7 +163,7 @@ Extend the existing files' style; do not modify existing test files.
 - `conflict_is_hard`: both mandatory → hard; one optional and `allow_soft_conflicts=True` → soft;
   same pair with `allow_soft_conflicts=False` → hard.
 - Default `Preferences` (no `attendance` given) behaves **exactly** as before — this is the
-  regression guard for the existing 270 tests.
+  regression guard for the existing tests (then 270).
 - A soft conflict appears in `ScoredSchedule.soft_conflicts` and is penalised in the score.
-- With this student's real data: marking 61753 הרצאה as attendance-optional and enabling soft
+- With the sample selection's real data: marking 61753 הרצאה as attendance-optional and enabling soft
   conflicts yields at least one schedule that the strict solver rejects.
