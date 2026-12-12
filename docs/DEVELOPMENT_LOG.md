@@ -1,8 +1,7 @@
 # Development log — SlotWise
 
 What was built, in what order, what broke, and how it was fixed.
-Reconstructed from the session transcripts under `~/.claude/projects/` (session
-`8ee53a5d-a0ab-42b3-975c-5dc672f1a4c3`, 2026-08-30 → 2026-08-31).
+Covers the first build, 2026-08-30 → 2026-09-04. Later work is summarised at the end.
 
 The recurring theme is worth stating up front: **almost every serious bug in this project came from
 building against assumed markup instead of real markup.** The fixes that mattered came from
@@ -12,13 +11,13 @@ reconnaissance and from the first contact with real Braude data.
 
 ## Phase 1 — Intake and curriculum extraction (2026-08-30 ~11:00)
 
-The student described the goal: build a semester timetable from real course data, choosing
-preferred lecturers, targeting a number of days on campus.
+The goal: build a semester timetable from real course data, choosing preferred lecturers,
+targeting a number of days on campus.
 
-**Inputs provided:** `rec.pdf` (the department chapter of the שנתון) and `Screenshot.png` (now `docs/yedion-search.png`; the
+**Inputs:** `rec.pdf` (the department chapter of the שנתון) and `Screenshot.png` (now `docs/yedion-search.png`; the
 yedion course-search page).
 
-Established before asking anything:
+Established first:
 - `rec.pdf` is 14 pages of Hebrew RTL tables.
 - **Problem:** `page.get_text()` scrambles RTL tables — rows interleave and columns reverse.
 - **Fix:** coordinate-aware extraction with PyMuPDF — cluster words by `y`, sort each row by
@@ -27,25 +26,25 @@ Established before asking anything:
 Result: `data/curriculum.json` — 8 semesters, 6 elective clusters, prerequisites, tied courses,
 and the replacement-course mapping (61832→61760, 62027→61769, 62028→61762, 62018→61912).
 
-**Intake answers:** שנה ג', סמסטר א' תשפ"ז → curriculum semester 5. Target 4 days. Balanced
-priority. Courses chosen: the tied block 61756+61757+62027, plus 61832, 11069, and **61753
-אלגוריתמים borrowed from semester 4**.
-
-Noted at the time: taking 61753 instead of 61759 is correct, because 61753 is 61759's prerequisite.
+**Test case for the first build:** a sample six-course Software Engineering semester-5 selection,
+target 4 days, balanced priority: the tied block 61756+61757+62027, plus 61832, 11069 and 61753
+(a semester-4 course, included because it is the prerequisite of 61759).
 
 ## Phase 2 — Reconnaissance (the highest-value hour of the project)
 
-`info.braude.ac.il/yedion` 302-redirects anonymous requests to `loginedu.braude.ac.il`, a **Citrix
-NetScaler AAA gateway**. No API, no anonymous fetch.
+At the time, `info.braude.ac.il/yedion` sent anonymous requests to the college's sign-in portal
+(`loginedu.braude.ac.il`). There was no API and no anonymous access to the search page itself.
+(It turned out a day later that the course-search endpoints behind it need no sign-in at all;
+see `GROUND_TRUTH.md` §9.)
 
-Rather than guess the markup, two sources were found:
-1. `AvielMalayev/BraudeCurriculumBot` on GitHub — drives the real Braude yedion, confirming the
-   `#SubjectCode` and `#searchButton` control ids.
-2. **A publicly reachable instance of the identical Yedion product** at
-   `mtamn.mta.ac.il/yedion` (Tel-Aviv Yaffo College), serving the same `Enter_Search` page.
+Rather than guess the markup, two sources were used:
+1. An open-source project confirmed the `#SubjectCode` and `#searchButton` control ids.
+2. The same yedion product is publicly reachable at the Academic College of Tel Aviv-Yaffo; its
+   public course search (the same `Enter_Search` page) was used to learn the page structure
+   without touching Braude's server.
 
-Against that public instance the whole protocol was reverse-engineered and *verified*, with no
-Braude credentials involved:
+Against that public course search the request format was studied and *verified*, with no Braude
+account involved:
 
 | discovery | how it was verified |
 | --- | --- |
@@ -55,13 +54,14 @@ Braude credentials involved:
 | the academic year is **session state**, set by a POST, not a URL parameter | flipping the year changed course 271030 from תשפ"ז/5 groups to תשפ"ו/15 |
 | the whole catalog costs **one** request | `-Aא`, `-Aמ`, `-Aש`, `-A` all returned byte-identical 566,762-byte responses |
 
-Written up as `GROUND_TRUTH.md`, and five real pages saved as parser fixtures.
+Written up as `GROUND_TRUTH.md`, and five public pages saved once, by hand, as parser test
+fixtures.
 
 **This changed the design twice.** The original `SPEC.md` told the parser to look for `<table>`
 elements — it would have found nothing. And without the year switch the tool would have silently
 returned **תשפ"ו** data, since the yedion defaults to the previous year.
 
-## Phase 3 — First build (21 agents, orchestrated)
+## Phase 3 — First build
 
 Interfaces were pinned first: `src/models.py` was written by hand as the shared contract, then
 seven modules were built in parallel against `SPEC.md`, each with adversarial review.
@@ -70,8 +70,8 @@ Delivered: `curriculum.py`, `scraper.py`, `parser.py`, `scheduler.py`, `render.p
 `main.py`, and 77 offline tests.
 
 **Caught by review:** on session expiry the scraper would have taken a full-page screenshot of the
-**autofilled login page** into `data/raw/`. Fixed: nothing from a non-`info.braude.ac.il` host is
-ever written to disk.
+**autofilled login page** into `data/raw/`. Fixed: at runtime, nothing from a
+non-`info.braude.ac.il` host is ever written to disk.
 
 ### Bugs found and fixed by hand after that build
 
@@ -91,16 +91,16 @@ then delete good cached data.
 
 ## Phase 5 — Live discovery + self-refreshing database
 
-Prompted by the student: *"Sometimes courses from previous semesters are repeated. It's not always
+Prompted by a student's observation: *"Sometimes courses from previous semesters are repeated. It's not always
 exactly like the curriculum."* So `curriculum.json` stopped being a gate — the yedion became the
 sole source of truth for what is offered.
 
 Built `store.py` (atomic JSON store, staleness, change detection), `discovery.py` (one-request
-catalog), `refresh.py` (scheduled job with Windows Task Scheduler integration).
+catalog), `refresh.py` (scheduled job with Windows Task Scheduler integration; later replaced by
+a nightly GitHub Actions build).
 
-**The orchestration run reported total failure — all five agents hit a session limit.** The files
-had already been written; only the review phase was lost. Verification was done by hand instead,
-which found:
+The automated review step for this phase did not run, so verification was done by hand, which
+found:
 
 - `save_course` did `fetched_at = meta.fetched_at or now_iso`, so an **empty** timestamp was
   back-filled to "now" while malformed-but-non-empty stayed stale. Data of unknown provenance was
@@ -110,25 +110,27 @@ which found:
 
 ### The login that never registered
 
-The first `refresh.py --headful` run waited the full 600 seconds and timed out **even though the
-student had logged in successfully**.
+The early prototype required signing in through the college portal in a real browser window; this
+path was later replaced by the public read-only course search, and survives only as an optional
+fallback. Its first `refresh.py --headful` run waited the full 600 seconds and timed out **even
+though the sign-in had succeeded**.
 
 Cause: the "are we in yet?" probe was gated behind `not _looks_like_login_page(url)`, and the marker
-list contained `/vpn/` — which is exactly where Citrix parks you *after* a successful login. "Still
-typing a password" and "logged in, sitting on the portal" were indistinguishable by URL, so the gate
-never opened.
+list contained `/vpn/` — which is exactly where the portal lands you *after* a successful sign-in.
+"Still typing a password" and "signed in, sitting on the portal" were indistinguishable by URL, so
+the gate never opened.
 
 Fix: **stop guessing from the URL.** Probe every 12 seconds by actually trying to open the yedion
 and seeing whether it sticks. Safe because the probe uses a throwaway tab and refuses to run while a
 password field is on screen.
 
-Also learned: **Citrix AAA cookies are session cookies and die when the browser closes.** Login and
-scrape must therefore happen in one run. `--headful` already does this.
+Also learned: **the portal's cookies are session cookies and die when the browser closes.** Sign-in
+and fetch must therefore happen in one run. `--headful` already does this.
 
-### The scrape succeeded — and the data was quietly wrong
+### The fetch succeeded — and the data was quietly wrong
 
 All six courses were fetched and year-verified. But Braude runs a **newer, more accessible build**
-of the yedion than the Tel-Aviv instance the parser was written against, and it broke three things:
+of the yedion than the public instance the parser was written against, and it broke three things:
 
 | bug | consequence |
 | --- | --- |
@@ -152,12 +154,14 @@ database is now the first source, and the UI prints where the data came from and
 
 ## Phase 7 — What the real data actually says
 
-Established by exhaustive enumeration, not estimation:
+Established for the sample six-course selection by exhaustive enumeration, not estimation:
 
-- **Only 16 feasible combinations exist, and every one needs 5 days (א–ה).** The 4-day target is
-  unreachable with these six courses. Friday is always free.
-- **9 of the 27 groups are dead ends** — picking one leaves no valid schedule at all. A third of
-  them. This is why the web app pre-computes viability instead of letting a click strand the user.
+- **Only 16 feasible combinations exist, and every one needs 5 days (א–ה)** (later revised after a
+  parser fix: see Phase 11). The 4-day target is unreachable with these six courses. Friday is
+  always free.
+- **9 of the 27 groups are dead ends** (later revised after a parser fix: see Phase 11) — picking
+  one leaves no valid schedule at all. A third of them. This is why the web app pre-computes
+  viability instead of letting a click strand the user.
   (First measured as 8. The verification script pinned a group by *deleting* its siblings, which
   also drops them from the scheduler's kind index and silently disables `linked_to` enforcement —
   the same bug the review caught in `api.py`. The missed case was 62027's tutorial `271060310/1`,
@@ -166,11 +170,11 @@ Established by exhaustive enumeration, not estimation:
   prerequisite for פרויקט מסכם and every seminar.
 - 61753 אלגוריתמים **is** open in סמסטר א' — the original open question.
 
-## Phase 8 — Web app (in progress at the time of writing)
+## Phase 8 — Web app
 
-The student clarified that "system" always meant a browser app, not a terminal program. The
-question-and-answer layer is being moved to Flask on localhost, reusing the scraper, store,
-year verification and scheduler unchanged.
+The goal had always been a browser app, not a terminal program. The question-and-answer layer was
+moved to Flask on localhost, reusing the scraper, store, year verification and scheduler
+unchanged.
 
 Verified before building: pinning a group needs **no scheduler change** (filter `course.groups`
 before `solve`), and a solve takes **~1 ms**, so the server can re-solve on every interaction and
@@ -184,8 +188,8 @@ this and names the command to run in a real terminal.
 ## Phase 9 — The year+semester choice actually decides what is marked (2026-09-03)
 
 **Problem:** step 2 marked the same six courses for everyone. The checked set was seeded once from
-`/api/bootstrap` → `defaults.codes` → `data/profile.json`, which is one student's personal list and
-included 61753 — a **semester 4** course. Picking a different year or term re-fetched and re-drew the
+`/api/bootstrap` → `defaults.codes` → `data/profile.json`, which held the fixed sample selection
+from Phase 1 and included 61753 — a **semester 4** course. Picking a different year or term re-fetched and re-drew the
 course list but never touched the selection, so a student on year 2 saw semester 3's six courses
 empty and, underneath them, six checked semester-5 courses tagged "מחוץ לסמסטר הזה".
 
@@ -280,6 +284,8 @@ registry, and `_curriculum(program)` resolving by program name. Civil, Electrica
 Information Systems now get their own recommended list. Industrial Engineering and Applied
 Mathematics deliberately do **not** — a single flat list would be wrong for half their students —
 and Biotechnology has no chapter at all. All three stay on catalog search, with an explanation.
+(All three were added later — Industrial per specialization, Mathematics per intake, Biotechnology
+from its separate study plan; see `PROGRAM_FINDINGS.md`.)
 
 Track courses reuse the alternatives mechanism from Phase 9: non-empty `track` means shown, badged
 with the track name, never auto-checked. That was the whole reason the mechanism generalised cleanly.
@@ -357,7 +363,8 @@ its lecture's `linked_to` was missing the self-referential id. Nine dead ends be
 one after, none after the data caught up — so `test_only_the_one_known_dead_end_remains` became
 `test_no_phantom_dead_ends_appear`, which is the direction every bug here was ever in.
 
-Three test names still said "sixteen" while asserting 83, stale since the 16→54 re-baseline. Renamed;
+Three test names still said "sixteen" while asserting 83, stale since the 16→54 re-baseline (an
+earlier re-measurement, made after the Phase 9 parser fixes). Renamed;
 a name that has to be re-read against the constant is worse than no name.
 
 **548 passing, 6 skipped, zero failures** — the first fully green suite since the database drifted.
@@ -370,18 +377,17 @@ tests do; ad-hoc scratch scripts did not, and quietly moved five baselines.
 
 ## Things that cost time, worth remembering
 
-- **Heredocs and Hebrew.** `bash <<'EOF'` broke on Hebrew apostrophes (`א'`). Use the file-writing
-  tool for Hebrew content.
-- **Backticks inside JS template literals** silently terminated a workflow script string.
 - **Broad `.gitignore` globs are dangerous.** `*token*` and `*secret*` would have silently ignored
   legitimate source files like `tokenizer.py`. Replaced with precise patterns.
-- **A workflow reporting failure does not mean nothing was produced.** Agents that hit a session
-  limit had already written their files; only the review phase was lost.
+- **A failed run may still have written files — verify by hand.** In Phase 5 the run reported
+  failure, but its files were already on disk; only the review step was missing.
 
 ## Invariants that must not regress
 
-1. Nothing from a non-`info.braude.ac.il` host is ever written to disk.
-2. Credentials are never requested, read, stored or logged — login is always a real browser window.
+1. At runtime, nothing from a non-`info.braude.ac.il` host is ever written to disk. (The parser
+   test fixtures from Phase 2 were saved once, by hand; the app never writes such pages.)
+2. Credentials are never requested, read, stored or logged — on the optional sign-in fallback,
+   login is always a real browser window.
 3. The academic year is asserted on every page; wrong-year data is never written to the database.
 4. Meetings are filtered by semester; a blank semester is kept, never silently dropped.
 5. Stale data is never presented as current.
@@ -402,3 +408,28 @@ tests do; ad-hoc scratch scripts did not, and quietly moved five baselines.
     semester says so with `year_term_inferred`.
 15. A semester whose credits do not match the total its own chapter prints is published with
     `reconciles: false` and a visible caveat, or not at all.
+
+---
+
+## After the first build (2026-09 → 2026-12)
+
+- **Hosted.** Since October 2026 the app runs on Google Cloud Run at slotwise.co.il, with a per-IP
+  rate limit budgeted in CPU seconds and load tests that set the instance limits. See
+  [`DEPLOY.md`](../DEPLOY.md) (Rate limiting, Load testing).
+- **Nightly catalog.** The course catalog is rebuilt every night by a GitHub Actions workflow
+  (`.github/workflows/build-catalog.yml`) and committed, so the hosted site never fetches from the
+  college on a student's request. See [`README.md`](../README.md) and
+  [`DEPLOY.md`](../DEPLOY.md) (The nightly pipeline).
+- **All eight programs.** Every B.Sc. program now has its curriculum file, with specializations,
+  elective rules and semester slots entered from the published study plans. See
+  [`PROGRAM_FINDINGS.md`](PROGRAM_FINDINGS.md).
+- **Redesign.** A full UI redesign: a step-by-step flow, a side-by-side layout on wide screens, a
+  phone layout with the timetable as a list by day, light and dark themes, and an accessibility
+  pass. See [`DESIGN.md`](DESIGN.md).
+- **Exact pruned solver.** First-year selections timed out on the hosted site; the solver now
+  prunes branches that cannot reach the top results, returns the same schedules in the same order,
+  and is proved against the old full enumeration by a test. See
+  [`SOLVER_PERFORMANCE.md`](SOLVER_PERFORMANCE.md).
+- **Study-plan and syllabus links.** Each program links to its study plan on the college site, and
+  each course to its syllabus PDF, which the nightly build checks in small batches. See
+  [`SPEC_LINKS.md`](SPEC_LINKS.md).

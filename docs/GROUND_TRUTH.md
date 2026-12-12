@@ -1,14 +1,19 @@
 # Yedion ground truth — verified against a live instance
 
-**This document supersedes SPEC.md section 4 wherever they disagree.** It was produced by
-reconnaissance against a *publicly reachable* instance of the exact same product that Braude runs
-(the Yedion / מידע-נט system by yedion.co.il), namely the Tel-Aviv Yaffo Academic College instance
-at `https://mtamn.mta.ac.il/yedion/`. Braude's `Enter_Search` page (see `yedion-search.png`) is visually
-identical panel-for-panel, so the templates are the same family.
+> **Read §9 first.** The course-search pages are public and read-only; no sign-in is needed. The
+> login-based steps in §8 describe the original plan and are
+> superseded by the plain HTTP protocol in §9, which is what the app uses.
+
+**This document supersedes SPEC.md section 4 wherever they disagree.** The page structure was first
+studied on another college's instance of the same product (the Yedion / מידע-נט system by
+yedion.co.il): it is publicly reachable at the Academic College of Tel Aviv-Yaffo
+(`https://mtamn.mta.ac.il/yedion/`), which made it possible to study the markup without touching
+Braude's server. Braude's `Enter_Search` page (see `yedion-search.png`) is visually identical
+panel-for-panel, so the templates are the same family.
 
 **Caveat that must stay in the code:** the samples in `tests/fixtures/real_yedion/` are from MTA,
 not Braude. The *structure* is what we rely on; institution-specific wording may differ slightly.
-The parser must therefore stay tolerant, and the first real Braude login must dump raw HTML to
+The parser must therefore stay tolerant, and the first real Braude fetch must dump raw HTML to
 `data/raw/` so we can diff against these fixtures.
 
 ---
@@ -43,11 +48,11 @@ Harvested from the `data-progname` / `data-arguments` attributes on the page's b
 
 Argument type prefixes: `-N` numeric, `-A` alphanumeric. Course codes always take `-N`.
 
-Form control ids on the search page (confirmed twice — once on the live MTA page, once in the
-`AvielMalayev/BraudeCurriculumBot` repo which drives the real Braude instance):
+Form control ids on the search page (confirmed twice — once on the live MTA page, and once by an
+open-source project, `AvielMalayev/BraudeCurriculumBot`, whose code uses the same ids for Braude):
 
 - `#SubjectCode` — the course-code text input (`maxlength=7`)
-- `#searchButton` — the submit button (Braude bot)
+- `#searchButton` — the submit button (seen in that project)
 - `#ChangeYear` — the academic-year `<select>`
 - `#R1C19` — the semester filter `<select>`
 
@@ -69,7 +74,7 @@ Every result page contains `<div class="row">` / `<div class="col">` and no `<ta
     <div class="TextAlignRight">
       קורס מסוג שיעור/ציון קורס                            <!-- KIND, free text -->
       <span style="color: blue"> קבוצה : 27103001 &nbsp; </span>   <!-- GROUP ID -->
-      מרצה הקורס : ד&quot;ר שפיגל הדר                        <!-- LECTURER -->
+      מרצה הקורס : ד&quot;ר מרצה א׳                        <!-- LECTURER -->
       <button data-progname="S_CourseDetails"
               data-arguments="-N271030,-N2,-N1,-N27103001,-N">פרטים נוספים</button>
     </div>
@@ -91,7 +96,7 @@ Every result page contains `<div class="row">` / `<div class="col">` and no `<ta
           <div class="col">&nbsp;יום שני</div>
           <div class="col">&nbsp;14:15</div>
           <div class="col">&nbsp;15:45</div>
-          <div class="col">&nbsp;ד&quot;ר שפיגל הדר</div>
+          <div class="col">&nbsp;ד&quot;ר מרצה א׳</div>
           <div class="col">&nbsp;</div>
         </div>
       </div>
@@ -133,7 +138,7 @@ but **the Hebrew text label is the primary signal** — codes may differ per ins
 
 ## 4. Text-cleaning rules that are NOT optional
 
-1. Every `div.col` value is prefixed with `&nbsp;` → strip ` ` as well as ordinary whitespace.
+1. Every `div.col` value is prefixed with `&nbsp;` → strip U+00A0 (NBSP) as well as ordinary whitespace.
 2. Lecturer names contain `&quot;` (`ד&quot;ר` → `ד"ר`). Use `html.unescape` on all extracted text.
 3. The group label may contain a nested parenthetical; strip `( קבוצות הקשורות ... )` before using
    it as `note`.
@@ -152,7 +157,7 @@ blank row.
 
 Querying a code that does not exist, or is not offered in the selected year, returns a **200 page
 with the right title and zero group blocks**. That is the signal for "not offered" — it is NOT an
-error. Report it to the student explicitly. This is exactly how we will find out whether
+error. Report it to the student explicitly. This is, for example, how the tool finds out whether
 **61753 אלגוריתמים is actually opened in סמסטר א' תשפ"ז**.
 
 ## 7. Fixtures saved in `tests/fixtures/real_yedion/`
@@ -171,7 +176,10 @@ The parser must parse all five without warnings other than genuinely-empty optio
 
 ## 8. Academic-year switching — VERIFIED end-to-end
 
-Your `yedion-search.png` shows Braude defaulting to **תשפ"ו** while the year `<select>` offers
+> The year switch itself is still current. The login-based steps under "What this means for the
+> scraper" are superseded by §9.
+
+The screenshot `yedion-search.png` shows Braude defaulting to **תשפ"ו** while the year `<select>` offers
 **2027 - תשפ"ז**. So the scraper *must* switch the year before scraping, or it will silently
 return last year's timetable. This was verified against the live MTA instance:
 
@@ -208,26 +216,28 @@ returned `שנה"ל תשפ"ז` with **5**. The year is genuinely session state, 
 6. **Re-verify per course page**: the `h2.TextAlignCenter` contains `שנה"ל תשפ"X`. If it does not
    match the requested year, raise rather than parse.
 
-Neta needs **תשפ"ז = 2027** (academic year 2026/27).
+The tool needs **תשפ"ז = 2027** (academic year 2026/27).
 
 ### Semester filtering
 
 Do **not** rely on the `R1C19` semester filter control. Every meeting row carries its own
 `סמסטר` column (`א` / `ב` / `קיץ`), so filter client-side after parsing. That is both simpler and
-verifiable, and it is how the tool will determine whether **61753 אלגוריתמים** — a curriculum
-semester-4 (spring) course — is actually opened in **סמסטר א'**.
+verifiable, and it is how the tool determines whether a course such as **61753 אלגוריתמים** — a
+curriculum semester-4 (spring) course — is also opened in **סמסטר א'**.
 
 ---
 
-## 9. THE COURSE SEARCH NEEDS NO LOGIN AT ALL — verified 2026-08-31
+## 9. The course-search pages are public and read-only — verified 2026-08-31
 
-**This supersedes the "Citrix is unavoidable" premise in sections 1 and 8.**
+**This supersedes the sign-in premise in sections 1 and 8.** The course-search pages are public and
+read-only; no sign-in is needed.
 
-`prgname=Enter_Search` redirects anonymous users to the Citrix gateway, which is what led to the
-original conclusion that everything required a manual login. It is not true of the endpoints that
-actually carry the data. **`S_LOOK_FOR_NOSE` and `S_LOOK_FOR_NOSE_AB` are publicly readable.**
+The `prgname=Enter_Search` form page sends visitors who are not signed in to the college's sign-in
+gateway, which is what led to the original assumption that everything required signing in. The
+pages that carry the course data do not: **`S_LOOK_FOR_NOSE` and `S_LOOK_FOR_NOSE_AB` are public,
+read-only pages.**
 
-### The working anonymous protocol
+### The working protocol (no sign-in)
 
 ```
 0. GET  fireflyweb.aspx?prgname=S_LOOK_FOR_NOSE&arguments=-N<any code>   <- WARM-UP, required
@@ -247,10 +257,10 @@ Session cookies set: `Yedion.MySession`, `TS0188c6f2`. A plain `http.cookiejar.C
 
 ### Verification
 
-With a fresh cookie jar and no credentials of any kind, all six of this student's courses were
-fetched for סמסטר א' תשפ"ז and parsed:
+With a fresh cookie jar and no credentials of any kind, the six courses of a sample
+Software Engineering semester-5 selection were fetched for סמסטר א' תשפ"ז and parsed:
 
-| code | anonymous | logged-in scrape | match |
+| code | public fetch | earlier signed-in fetch | match |
 | --- | --- | --- | --- |
 | 11069 | 2 groups | 2 | ✓ |
 | 61753 | 4 | 4 | ✓ |
@@ -259,11 +269,11 @@ fetched for סמסטר א' תשפ"ז and parsed:
 | 61832 | 5 | 5 | ✓ |
 | 62027 | 3 | 3 | ✓ |
 
-**6/6 identical.** The catalog also parses anonymously (591 courses for תשפ"ו, 571 for תשפ"ז).
+**6/6 identical.** The catalog also parses without sign-in (591 courses for תשפ"ו, 571 for תשפ"ז).
 
 ### What this changes
 
-- A daily refresh can be **fully unattended**. No Citrix session to expire, no manual sign-in, no
+- A daily refresh can be **fully unattended**. No session to expire, no manual sign-in, no
   `needs_login` exit path in the normal case.
 - No Playwright and no browser window in the refresh path — which also removes the scraper's
   console output that was leaking onto the screen during a refresh.
@@ -271,11 +281,11 @@ fetched for סמסטר א' תשפ"ז and parsed:
 
 ### What to keep anyway
 
-- **Politeness is now more important, not less.** There is no login throttling us, so the client
-  must self-limit: a delay between requests, refresh only what is stale, and one request for the
-  whole catalog.
-- **Keep the Playwright path as a fallback.** If the college gates these endpoints later, the
-  browser route with a manual login still works and should be selectable.
+- **Politeness is now more important, not less.** Nothing on the server side paces these
+  requests, so the client must pace itself: a delay between requests, refresh only what is stale,
+  and one request for the whole catalog.
+- **Keep the Playwright path as a fallback.** If the college ever places these pages behind
+  sign-in, the browser route with a manual sign-in still works and should be selectable.
 - The year assertion stays mandatory. The failure mode this protocol has — a silently wrong year
   when the warm-up is skipped — is exactly the one the assertion catches.
 
@@ -318,12 +328,12 @@ The syllabus link is the same whichever button is used.
 | 421110 | civil | `https://info.braude.ac.il/info/2027/0421110.pdf` | 200 `application/pdf`, `%PDF-1.7`, 209,486 B |
 | 22305 | mechanical | `https://info.braude.ac.il/info/2027/0022305.pdf` | 200 `application/pdf`, `%PDF-1.7`, 302,571 B |
 
-57 of the 68 `data/raw/details_*.html` dumps carry the row, and all 57 links follow the same
+57 of the 68 `data/raw/details_*.html` dumps (local raw dumps, gitignored) carry the row, and all 57 links follow the same
 pattern (51 for 2027, 6 for 2026).
 
 **The padding is not optional.** `https://info.braude.ac.il/info/2027/61757.pdf` is a 404.
 
-### No login, no POST, no session
+### No sign-in, no POST, no session
 
 The PDFs live outside `/yedion/` and are plain static files. Every one above was fetched with
 a fresh, empty cookie jar, no Referer, and no §9 warm-up. The response sets the load
@@ -358,6 +368,6 @@ The details screen simply omits the `סילבוס :` row — no placeholder, no 
 ### How this was verified
 
 Plain HTTP from a standalone script (urllib + CookieJar, `yedion_http.py`'s User-Agent and
-headers). No browser, no login, 31 sequential requests about 2.5 s apart. How the button
+headers). No browser, no sign-in, 31 sequential requests about 2.5 s apart. How the button
 navigates was read from `yedion2026h.js` and replayed as the POST, not clicked. PDFs were
 confirmed by `Content-Type` and the `%PDF` magic bytes.

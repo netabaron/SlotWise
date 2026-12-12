@@ -111,9 +111,9 @@ data/db/snapshots/         a backup before every overwrite (last 30)
 Every refresh diffs against what is stored and reports out loud:
 
 ```
-61753: group 21 — lecturer changed: ד"ר לוי נטלי -> ד"ר גולני מתתיהו
+61753: group 21 — lecturer changed: ד"ר מרצה א׳ -> ד"ר מרצה ב׳
 61753: group 21 — time changed: Mon 10:15-12:00 -> Mon 14:00-15:45
-61753: group 22 added (tutorial, מר גל תומר)
+61753: group 22 added (tutorial, מר מרצה ג׳)
 61753: group 27 cancelled (tutorial)
 ```
 
@@ -139,6 +139,6 @@ The timestamp written is the **real fetch time** (the HTML file's mtime), not
 
 `tests/fixtures/real_yedion/` holds real yedion pages used to test the parser.
 They came from a public instance of the **same yedion software** at a different
-college (Tel Aviv-Yaffo Academic College), not from Braude. The page structure
+college (the Academic College of Tel Aviv-Yaffo), not from Braude. The page structure
 is identical, but on a first real run it is worth diffing what lands in
 `data/raw/` against these fixtures to confirm the parser caught everything.

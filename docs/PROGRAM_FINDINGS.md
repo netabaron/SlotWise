@@ -1,11 +1,13 @@
 # Program findings — research for `PROGRAM_REVIEW.md` sections 3, 4 and 5
 
-Research only. Written 2026-09-25, before the UI for these sections is designed. **No code was changed
-for sections 3–5.**
+> Data review of the college's published study plans (2026-09), and what SlotWise does with each finding.
 
-**Sources.** The official curriculum PDFs in the repo root are the source of truth: `civil.pdf`,
-`electric.pdf`, `mecho.pdf`, `industry.pdf`, `sw.pdf`, `system.pdf`, `biotech.pdf` and
-`SHANTON MATH NOV 2025 .pdf`. Every table cited below was checked against a rendered image of its page,
+Written 2026-09-25 as research, before the UI for these sections was designed. The data and code
+work that followed (2026-09-26 → 2026-09-27) is recorded in the dated "in repo" entries below.
+
+**Sources.** The official curriculum PDFs are the reference (not distributed with the repo;
+published on the college website): `civil.pdf`, `electric.pdf`, `mecho.pdf`, `industry.pdf`,
+`sw.pdf`, `system.pdf`, `biotech.pdf` and `SHANTON MATH NOV 2025 .pdf`. Every table cited below was checked against a rendered image of its page,
 not only against the extracted text, because right-to-left tables come out of the text layer scrambled.
 Page numbers are PDF pages counted from 1. Where the chapter prints its own page number, it is given as `[n]`.
 
@@ -34,19 +36,19 @@ Page numbers are PDF pages counted from 1. Where the chapter prints its own page
 | Applied Math | none. "AI" and "algorithms" are elective **domains** | — | ≥ 3.0 credits of "בחירה מתמטיים". 201198 / 61957: one only. **No per-domain rule** | winter and spring intakes: sem. 4, 5, 6 | "לאורך כל תקופת הלימודים"; spring intake only: "מומלץ... בסמ' 1+2+3" |
 | Biotechnology | none | — | none: the PDF lists mandatory courses only | none | none |
 
-**Bugs in what the repo serves today.** #1 was fixed on 2026-09-25; #2 on 2026-09-26, in new fields only (see below).
+**Parser issues found (fixed 2026-09-25 and 2026-09-26).** #1 was fixed on 2026-09-25; #2 on 2026-09-26, in new fields (see below); #3 is covered by the hand-entered `semester_slots` (2026-09-27).
 1. **Fixed 2026-09-25.** `/program/electives` hard-coded the rule `"יש לקחת קורס אחד לפחות מכל אשכול."`, in `src/web/api.py` (the `cluster_rule` of the math fallback and of the chapter branch).
    - Math: the PDF never states that rule.
    - Industrial: the real rule is 4 / 2 / 1 per cluster, or 7–8 courses. "One from each" understates it.
    - Now the rule is a `cluster_rule` field in the program's curriculum file, with its source. Only Software and Information Systems have one; Industrial and Math show no rule until their real rules are entered.
-2. `data/curricula.json` (built by `src/shnaton.py`) has wrong elective lists for three programs:
+2. `data/curricula.json` (built by `src/shnaton.py`) had incomplete elective lists for three programs:
    - Civil: 4 "tracks" instead of 2; groups 1 and 2 merged; 51600 missing.
    - Mechanical: 4 courses missing; the shared enrichment list is filed under Industry 4.0 only.
    - Industrial: the two specializations' printings are merged; 51916 is missing; 251966 is filed in the wrong cluster; most 251xxx rows are missing.
 
    The cause is the same in all three. `shnaton.py` recognises only headings that start with "אשכול" or "מסלול". It misses "קבוצה N:", "קורסי העשרה לכלל ההתמחויות", "קורסי בחירה בהתמחות", "תחום X", and Electrical's bare specialization names. Electrical therefore comes out as `structure: "flat"`.
 
-   **Fixed 2026-09-26** by `shnaton.parse_electives`, which writes `specializations` and `elective_lists` next to the old fields in `data/curricula.json`. A list shared by several specializations is recorded once. The old `clusters`/`tracks` are unchanged on purpose: the current courses step and existing tests read them, and they switch to the new fields with the courses step. Math's lists are not written, because 10 of its rows use a table layout the parser does not read; its hand-typed `elective_clusters` stay the source. Tests: `tests/test_elective_lists.py`.
+   **Fixed 2026-09-26** by `shnaton.parse_electives`, which writes `specializations` and `elective_lists` next to the old fields in `data/curricula.json`. A list shared by several specializations is recorded once. The old `clusters`/`tracks` are unchanged on purpose: the courses step and existing tests read them at the time. (The courses step has since switched: `/program/electives` in `src/web/api.py` reads `elective_lists` and `specializations`.) Math's lists are not written, because 10 of its rows use a table layout the parser does not read; its hand-typed `elective_clusters` stay the source. Tests: `tests/test_elective_lists.py`.
 3. The PDF's placeholder rows ("קורסי בחירה", "קורס כללי N", "ספורט") are recorded inconsistently:
    - Software: `code: null` rows plus `plus: "קורסי בחירה"`.
    - Information Systems: general and sport rows only; the elective rows survive only in the semester `note`.
@@ -90,7 +92,7 @@ Each semester table also has a placeholder row "*קורסי חובה בהתמח�
 | **Total** | **29.0** | **24.0** |
 
 - The totals match p. 3: "24.0–29.0 נ"ז לימודי התמחות".
-- For semester 7 the PDF prints 3.0–5.5, but the Structures block adds up to 6.0. This is a source error, already noted in `civil.json`.
+- For semester 7 the PDF prints 3.0–5.5, but the Structures block adds up to 6.0. The printed total differs from the sum of the rows; SlotWise keeps the rows as printed (6.0) and shows a note (`civil.json`, `reconciles: false`).
 
 ### Elective groups and their rules
 
@@ -146,7 +148,8 @@ p. 2: "במחלקה מוצעות שלוש התמחויות: • מחשבים (ח
 **When: the PDF gives no semester and no deadline.** What it does establish:
 - Semesters 1–6 are mandatory and common to everyone. p. 3: "111 נ"ז – קורסי חובה לפי התוכנית בסמסטרים 1–6".
 - Specialization studies run alongside the design phase, which the p. 7 tables place in semesters 7–8. p. 2: "ההתנסות בתכן הנדסי מתחילה עם סיום לימוד קורסי החובה ומתבצעת במקביל ללימודי ההתמחות".
-- **Inference:** the specialization matters from year 4 (semester 7). The PDF does not say whether a specialization course may be taken earlier. This is the point the review asks about, and the curriculum does not settle it. **Ask the department before designing the "required from semester X" rule.**
+- **Inference:** the specialization matters from year 4 (semester 7). The PDF does not say whether a specialization course may be taken earlier. This is the point the review asks about, and the curriculum does not settle it.
+- **Decision (2026-09-26):** the picker appears from semester 7 (`PROGRAM_REVIEW.md` §4.2). **Open question:** whether a specialization course may be taken earlier.
 
 **The semester 7–8 design route decides how many specializations are needed.** p. 7, footnote 4: "ניתן לבחור רק באחת משלוש האפשרויות: תכן הנדסי בתעשייה/תכן הנדסי מחקרי/פרויקט גמר בתכן הנדסי… סוג התכן ההנדסי הנבחר ישפיע על מספר נ"ז בקורסי התמחות ובחירה".
 
@@ -173,7 +176,7 @@ The only route-specific mandatory courses are the design courses above.
 | עיבוד אותות ותקשורת (pp. 11–12) | "לפחות 4 קורסים": 31245, 31251, 31361, 31471, 31476, 31561, 31651, 31724 | 31485, 31740 |
 | התקנים ואלקטרואופטיקה (pp. 12–13) | "לפחות 4 קורסים": 31088, 31245, 31715, 31820, 31980, 31901, 31903, 31904, 31905 | 31802, 31982, 31902, 31985, 31906, 31907 |
 
-**Contradiction in the PDF:** 31985 is listed as "only this specialization" under התקנים (p. 13), and also appears in the shared section of עיבוד אותות (p. 12).
+**Listed twice in the PDF:** 31985 is listed as "only this specialization" under התקנים (p. 13), and also appears in the shared section of עיבוד אותות (p. 12). SlotWise keeps both listings as printed.
 
 ### Elective rules
 
@@ -208,7 +211,7 @@ The only route-specific mandatory courses are the design courses above.
 |---|---|
 | Design routes (31100–31104) | **in repo**: `electronic.json` → `tracks` plus a `track` on each design course |
 | The three specialization names | **in repo** (2026-09-26): `curricula.json` → `specializations`, named as on p. 2 and in section ב (the p. 11 heading prints "עיבוד אות ותקשורת") |
-| Pools (core, shared, only this) | **in repo** (2026-09-26): `elective_lists`, each with its `pool`; computers core rows carry `area`. The additional courses and the strip are recorded once for all three; "פרויקט מיוחד" (no course number) is a note on the additional-courses list. The 31985 contradiction is kept as printed |
+| Pools (core, shared, only this) | **in repo** (2026-09-26): `elective_lists`, each with its `pool`; computers core rows carry `area`. The additional courses and the strip are recorded once for all three; "פרויקט מיוחד" (no course number) is a note on the additional-courses list. 31985's double listing is kept as printed |
 | Rules (20/4, 6 = 3+3, 10/3, 12/4/6, ≤ 3 from the strip) | **in repo** (2026-09-27): `electronic.json` → `elective_rules`, per main / secondary specialization and route. A specialization's credits count all three of its pools |
 | When the specialization starts | **not in the PDF**; semester 7 by decision (`PROGRAM_REVIEW.md` §4.2), in `electronic.json` → `specialization` with the three pickers |
 | General courses: any semester | **in repo** as warning text only |
@@ -403,7 +406,7 @@ The cluster contents also differ between the two printings. The D&O printing add
 - **Not in the PDF:**
   - total elective credits (120 − 96 − 4 − 1 − 1 = 18 is arithmetic, not a printed number)
   - which courses count as "מתמטיים" (mapping them to "תחום אחר או מתמטיקה" would be an inference)
-  - **any per-domain minimum or maximum.** The "one course from each cluster" rule the app shows today is not in this PDF.
+  - **any per-domain minimum or maximum.** The "one course from each cluster" rule the app showed until 2026-09-25 is not in this PDF.
 - **Placeholder rows:**
   - Winter intake: "קורסי בחירה" in semesters 4, 5 (p. 4) and 6 (p. 5).
   - Spring intake: "קורסי בחירה" in semesters 4, 5 (p. 6) and 6 (p. 7).
@@ -416,7 +419,7 @@ The cluster contents also differ between the two printings. The D&O printing add
 
 ## 8. Biotechnology — `biotech.pdf`, `data/curricula/biotech.json`
 
-- **What the PDF is:** a one-page table of mandatory courses, "תוכנית לימודים של קורסי חובה תשפ"ז 2025-26". Page 2 is a blank duplicate text layer.
+- **What the PDF is:** a one-page table of mandatory courses, "תוכנית לימודים של קורסי חובה תשפ"ז 2025-26" [sic: תשפ"ז is 2026-27; quoted as printed]. Page 2 is a blank duplicate text layer.
 - It has **no** specializations, elective lists, elective or general-course rows, or rules.
 - The repo already says so in a `biotech.json` warning: "המסמך הוא תוכנית קורסי החובה בלבד ואינו מפרט קורסי בחירה."
 - **Nothing for sections 3–4 can be extracted.** It needs another source, such as the department's shnaton chapter.
@@ -429,7 +432,7 @@ The cluster contents also differ between the two printings. The D&O printing add
 
 ## 9. The "other program — not relevant" option (section 5)
 
-**What it does today.** It appears as "תוכנית אחרת / לא ברשימה", id `other`. It is appended by `_program_choices()` in `src/web/api.py`.
+**What it does.** It appears as "מסלול אחר" (`server.programs.other` in `src/strings.json`; it read "תוכנית אחרת / לא ברשימה" when this was written), id `other`. It is appended by `_program_choices()` in `src/web/api.py`.
 - The program box is required. Steps 2–5 stay locked until a program, year and semester are chosen (`identityChosen()` in `app.js`).
 - Choosing `other` satisfies that requirement without naming a program. The server then:
   - resolves no curriculum (`_curriculum()` returns `{}`);
@@ -446,7 +449,9 @@ The cluster contents also differ between the two printings. The D&O printing add
 
 A student in a listed program could pick it only to avoid the auto-selected recommended list. That is a weak reason, since the list can be cleared.
 
-**Recommendation: keep it.** Without it, those students are locked out of the whole app. It deserves a clearer label and a one-line explanation, for example "לא מופיע ברשימה — עבודה מהקטלוג בלבד", decided when the UI is designed. Removing it is not proposed.
+**Recommendation: keep it.** Without it, those students are locked out of the whole app. It deserves a clearer label. Removing it is not proposed.
+
+**Decision (2026-09-27):** kept, labelled "מסלול אחר" (briefly "לא מופיע ברשימה — עבודה מהקטלוג בלבד" from 2026-09-26). Behaviour unchanged (`PROGRAM_REVIEW.md` §5).
 
 **Data status:** nothing to extract; this is app behaviour.
 
@@ -459,13 +464,13 @@ A student in a listed program could pick it only to avoid the auto-selected reco
 | 1. Math label | Website program list names it "…עם התמחות ב-AI ובאלגוריתמיקה"; the curriculum prints one "מתמטיקה שימושית" | scraper / data | **Done:** `program_label` in both math files, served as `label`; id unchanged |
 | 2. `חדו"א2` | Civil PDF extraction glued the numbers | data (PDF extraction) | **Done:** `normalize_course_name` when curricula load and when the yedion is parsed; `civil.json` fixed at rest |
 | 2. Cut-off biotech names, GMP, Physics 3 | `biotech.json` copied yedion names (cut at 40 characters) instead of the PDF's | data | **Done:** PDF names; the curriculum name wins in `/api/courses` and `/api/solve`; cut-off names restored from any curriculum that prints them in full; confirmed full names in `data/name_corrections.json` (2026-09-26) |
-| 3. Elective / general notes | Placeholder rows are recorded inconsistently, and dropped for math and industrial | data / parser | Record a per-semester `plus` or placeholder for every program (the table above has the semesters), then design the note |
-| 4. Specializations | Tracks exist for civil, mechanical and industrial. Electrical has none. Elective lists are mis-parsed; rules aren't stored | parser and data | Fix `shnaton.py` headings; per-specialization clusters; a hand-entered rules block with citations; picker per `DESIGN.md` |
-| 5. "Other" option | Works as designed | UI copy | Keep; clearer label |
+| 3. Elective / general notes | Placeholder rows are recorded inconsistently, and dropped for math and industrial | data / parser | **Done (2026-09-27):** a hand-entered `semester_slots` block in every program's file; the courses step shows the gold semester note or the "any semester" line |
+| 4. Specializations | Tracks exist for civil, mechanical and industrial. Electrical has none. Elective lists were mis-parsed; rules weren't stored | parser and data | **Done (2026-09-26 → 2026-09-27):** `shnaton.parse_electives` reads the missed headings; per-specialization `elective_lists`; hand-entered `elective_rules` and `specialization` blocks with citations; picker per `DESIGN.md` |
+| 5. "Other" option | Works as designed | UI copy | **Done:** kept, labelled "מסלול אחר" |
 
 ### Name decisions, 2026-09-26
 
-All confirmed by the project owner. Nothing below was guessed.
+Each name below was confirmed before it was applied. Nothing below was guessed.
 
 **The corrections table.** `data/name_corrections.json` maps a course code to its confirmed name.
 - It did not exist before 2026-09-26.
@@ -480,7 +485,7 @@ All confirmed by the project owner. Nothing below was guessed.
 
 | Code | Program | Was | Now |
 |---|---|---|---|
-| 421223 | הנדסה אזרחית | civil.pdf: מבוא לאלגרומיתקה ותכנות (misspelling) | מבוא לאלגוריתמיקה ותכנות |
+| 421223 | הנדסה אזרחית | civil.pdf, plan table: מבוא לאלגרומיתקה ותכנות (other pages of the chapter print the corrected form) | מבוא לאלגוריתמיקה ותכנות |
 | 31032 | — | בחינת סווג-יסודות הפיזיקה-חשמל ואלקטרו' | בחינת סווג-יסודות הפיזיקה-חשמל ואלקטרוניקה |
 | 41526 | הנדסת ביוטכנולוגיה | yedion: …כימיים וביולוגי; biotech.pdf: קינטיקה ותכנון ריאקטורים | קינטיקה ותכנון ריאקטורים כימיים וביולוגיים |
 | 43101 | — | תקינה ופיתוח מוצרים ביוטכנולוגיים ורפוא | תקינה ופיתוח מוצרים ביוטכנולוגיים ורפואיים |

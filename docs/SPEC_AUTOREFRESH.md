@@ -1,11 +1,17 @@
 # Spec — course discovery + auto-refreshing JSON database
 
+> **Historical design spec (2026-08).** The store, catalog discovery and change detection are
+> current. The refresh mechanism in §3 (headless Playwright with a saved browser session, and the
+> "honest limitation" about the sign-in gateway) is superseded by the public read-only HTTP fetch in
+> `GROUND_TRUTH.md` §9 — no sign-in is needed. For current behaviour see `README.md`,
+> `ARCHITECTURE.md` and `docs/CLI.md`.
+
 Extends `SPEC.md`. `GROUND_TRUTH.md` remains authoritative for anything about the yedion's wire
 protocol. Read both first.
 
 ## Why this exists
 
-Two requirements from the student:
+Two requirements:
 
 1. **The curriculum is a guideline, not a constraint.** Courses get repeated from earlier semesters,
    and what a student actually takes in a given term routinely differs from the PDF. The tool must
@@ -117,8 +123,8 @@ class Store:
 `save_course` compares against the stored version and emits Hebrew descriptions, e.g.
 
 ```
-61753: נוספה קבוצה 22 (הרצאה, ד"ר רווה אלנה)
-61753: קבוצה 21 — המרצה השתנה: פרופ' וולקוביץ' זאב -> ד"ר גולני מתתיהו
+61753: נוספה קבוצה 22 (הרצאה, ד"ר מרצה א׳)
+61753: קבוצה 21 — המרצה השתנה: פרופ' מרצה ב׳ -> ד"ר מרצה ג׳
 61753: קבוצה 24 — השעה השתנתה: יום ב 10:15-12:00 -> יום ג 12:00-13:45
 61753: בוטלה קבוצה 27 (תרגול)
 ```
@@ -155,6 +161,11 @@ def annotate_with_curriculum(catalog, curr) -> dict[str, dict]
 ```
 
 ## 3. `refresh.py` — the scheduled job
+
+> **Superseded in part.** The headless-Playwright flow, the `needs_login` exit as the normal
+> expiry path, and the gateway limitation below describe the original design. `refresh.py` now
+> uses the public read-only HTTP fetch by default (`GROUND_TRUTH.md` §9); the browser path survives
+> only as the `--browser` fallback. Current flags: `docs/CLI.md`.
 
 Entry point at the project root. Exit codes matter, a scheduler reads them.
 
@@ -200,7 +211,10 @@ running it, and print how to inspect/remove the task afterwards. `--uninstall-ta
 
 ### The honest limitation — state it in the code and to the user
 
-The yedion sits behind a Citrix NetScaler gateway. A saved browser profile keeps the session alive
+*(Superseded: the course-search pages turned out to be public and read-only, so the default refresh
+needs no session at all — `GROUND_TRUTH.md` §9. This applies only to the `--browser` fallback.)*
+
+The yedion was assumed to sit behind the college's sign-in gateway. A saved browser profile keeps the session alive
 for a while, but it **will** expire, and re-authentication is interactive by design. Since this tool
 will never store credentials, a daily job cannot be guaranteed unattended forever.
 

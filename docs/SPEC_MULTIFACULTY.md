@@ -1,7 +1,12 @@
 # Spec — make the tool work for any faculty, not just Software Engineering
 
-The student reframed the project: *"This isn't just for me — I want it usable by a student from any
-faculty, so the full catalog is the right scope."*
+> **Design spec — implemented; kept as the design record.** Course details are parsed in
+> `src/parser.py` (`parse_course_details`) and stored by `src/store.py`; `/api/catalog/browse` is in
+> `src/web/api.py`; tests in `tests/test_multifaculty.py`. For current behaviour see `README.md` and
+> `ARCHITECTURE.md`.
+
+The project was reframed: the tool should be usable by a student from any faculty, so the full
+catalog is the right scope.
 
 ## The audit — what still assumes Software Engineering
 
@@ -15,7 +20,7 @@ Measured, not guessed:
 | step 2's course list is built from `curriculum.json` | a non-SE student sees an **empty** course list in the UI | **blocking** |
 | `profile.json` defaults to הנדסת תוכנה / year 3 / semester 5 | wrong defaults for everyone else | minor |
 | year+term → `curriculum_semester` assumes an 8-semester program | breaks for 6- or 10-semester programs | major |
-| the six course codes appear in comments, `--help` examples and metavars | cosmetic only — **no logic depends on them** (verified) | cosmetic |
+| the six course codes of the sample selection appear in comments, `--help` examples and metavars | cosmetic only — **no logic depends on them** (verified) | cosmetic |
 
 **What already works, verified:** the scheduling core is fully faculty-agnostic. Solving over four
 pure non-SE courses (11001 אלגברה, 11002 אלגברה מ, 11003 חדו"א 1, 11005 חדו"א 2) returned
@@ -96,7 +101,7 @@ is worse than one that says it does not know.
 `GET /api/semester/<sem>/courses` currently returns curriculum courses only. Add
 `GET /api/catalog/browse?prefix=&q=&limit=` over the stored catalog, and have the UI fall back to it
 whenever the curriculum yields nothing for the chosen program. A student whose program is not in
-`rec.pdf` must still be able to find and select courses — via search and code prefix, which is how
+`rec.pdf` (the source שנתון chapter; not distributed with the repo) must still be able to find and select courses — via search and code prefix, which is how
 they think about it anyway.
 
 The UI must not present the curriculum as mandatory. When it is absent, say so once, plainly
@@ -116,7 +121,7 @@ after the timetable pass, with the same politeness delay. Report both counts sep
 
 ## Out of scope
 
-Visual design. Still deferred at the student's request.
+Visual design — deferred at the time. It has since been done: the UI redesign (`docs/DESIGN.md`).
 
 ## Tests (`tests/test_multifaculty.py`, do not modify existing test files)
 
