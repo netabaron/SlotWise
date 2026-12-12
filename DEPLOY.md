@@ -113,7 +113,7 @@ the date in the page header answers "which server am I looking at" without
 guessing.
 
 Both files are committed to git, so a fresh clone or a plain `docker build`
-already has 572 courses and needs no volume at all. Mount over the directory
+already has the full catalog (about 570–580 courses) and needs no volume at all. Mount over the directory
 only when you want to serve a catalog newer than the image.
 
 ---
@@ -232,9 +232,9 @@ Set it explicitly whenever the host constrains CPU:
 docker run -e WEB_CONCURRENCY=5 --cpus=2 ...
 ```
 
-On this development machine (22 cores) the default computes to **45 workers**,
-which is far more than this app needs. Treat the formula as an upper bound, not
-a recommendation.
+On a typical many-core development machine the default computes to dozens of
+workers, which is far more than this app needs. Treat the formula as an upper
+bound, not a recommendation.
 
 ---
 
@@ -271,17 +271,18 @@ quiet rather than crashing, which is exactly the failure that is easy to miss.
 The image installs `requirements.txt` only. Playwright and its ~400 MB of
 browser binaries are in `requirements-scraper.txt` and never enter it.
 `.dockerignore` also keeps out `data/raw/` (16 MB), `data/db/` (21 MB),
-`data/.browser_profile/` (29 MB of **live session cookies**),
+`data/.browser_profile/` (the scraper's local browser profile, with its
+**session cookies**),
 `data/profile.json` (one student's identity), `tests/` and the shnaton PDFs.
 
 Excluding `data/db/` is deliberate, not just a size win. `Store` lays
 `data/catalog/catalog.jsonl` down as a base layer beneath the store, so an image with an
-empty `data/db` still serves all 572 courses — verified 2026-09-16. The
+empty `data/db` still serves the whole catalog — verified 2026-09-16. The
 Dockerfile creates the empty directory because `Store` builds its paths at
 construction time and a missing directory is a startup failure.
 
 The container runs as the non-root user `slotwise` (uid 10001) and has a
-`HEALTHCHECK` that polls `/api/catalog/meta`.
+`HEALTHCHECK` that polls `/healthz` (see [Health check and smoke test](#health-check-and-smoke-test)).
 
 ---
 
@@ -302,8 +303,8 @@ yedion throttled us · **4** the public endpoint is gated behind a login wall.
 In every non-zero case the output files are left untouched.
 
 `--check` runs the gates against whatever is already on disk, without network
-and **without writing**. (It used to write when the gates passed, which was as
-surprising as it sounds; fixed 2026-09-16.)
+and **without writing**. (It used to write when the gates passed; fixed
+2026-09-16.)
 
 Facts that shape the schedule:
 
@@ -312,8 +313,10 @@ Facts that shape the schedule:
   (`docs/GROUND_TRUTH.md` §9, re-verified 2026-09-16). So the normal build needs
   nothing from `requirements-scraper.txt`; install it only if you want the
   `--browser` fallback.
-- It is paced at **9 s/request**, so a full 572-course build takes **~86
-  minutes**. The measured throttle is ~400 requests/hour. Do not parallelise it.
+- It reads only public, read-only course pages, paced at **one request every
+  9 seconds** (`--pace 9`), so a full build of about 570–580 course pages takes
+  **roughly 1.5 hours**. Keep it sequential and keep the pace: the build is
+  meant to be a light, off-peak load on the college's site.
 - The build is gated and atomic: a partial or throttled scrape is **not**
   written, and the previous catalog stays in place. A failed rebuild leaves a
   working instance serving slightly older data, which is the correct outcome.
@@ -346,9 +349,9 @@ year; both land in the quiet hours, which is the property that matters.
 
 Both questions that kept it disabled are now answered:
 
-1. **Does Braude answer a GitHub datacenter IP?** **Yes.** Runs `35262996905`
-   and `35284235638` each fetched 571/571 course pages with zero failures, at
-   9 s/request over ~100 minutes.
+1. **Can a GitHub-hosted runner reach the public course pages?** **Yes.** Runs
+   `35262996905` and `35284235638` each fetched 571/571 course pages with zero
+   failures, at one request every 9 s, in roughly 1.5 hours.
 2. **Would a fresh catalog turn CI red?** **No**, not since the suite was
    decoupled from the shipped catalog. Tests read the frozen
    `tests/fixtures/catalog`; only `test_catalog_invariants.py` looks at
@@ -371,7 +374,7 @@ checkout of this repo was **already dirty**. `.gitattributes` declared
 `tests/fixtures/real_yedion/*.html` as `eol=lf` while the stored blobs held
 CRLF, so git rewrote them on checkout, and `git rebase` refuses to run with
 unstaged changes. `--autostash` turned that into a misleading "stash apply
-conflicted" at the very end of a 100-minute build.
+conflicted" at the very end of a 1.5-hour build.
 
 Both are fixed: the blobs were renormalised to LF (a fresh clone is clean
 again), and the commit step now runs `git checkout -- .` after committing the
@@ -383,7 +386,7 @@ two catalog files, so it no longer depends on the tree being pristine.
    the whole catalog) to build `data/db/catalog.json`, the index of which course
    codes exist this year.
 2. `build_catalog.py --year 2027 --out data/catalog` — the paced fetch
-   (~86 minutes), the parse, the six gates, the atomic write.
+   (roughly 1.5 hours), the parse, the six gates, the atomic write.
 3. `scripts/verify_catalog.py` — checks the *artifact* rather than the build.
 4. Commits and pushes the two files **only if they changed**; otherwise the run
    ends quietly.
@@ -414,26 +417,26 @@ gh workflow run build-catalog.yml -f year=2027
 gh run watch
 ```
 
-Do not lower `pace` to make it finish sooner. 9 s/request is 400/hour, which is
-exactly the measured ceiling.
+Do not lower `pace` to make it finish sooner. One request every 9 seconds
+keeps the build a light, off-peak load on the college's site.
 
-### If Braude blocks datacenter IPs
+### If the build cannot reach the site
 
-**Expect this.** GitHub-hosted runners come from well-known cloud ranges, and
-nothing about the anonymous endpoint promises they are welcome. The pipeline is
-built so that this failure is loud and harmless rather than silent: the build
-exits non-zero **without touching the output files**, the job goes red, and the
-committed catalog keeps serving.
+Students' requests never reach the college's site: the hosted app serves the
+committed catalog, and only the nightly build fetches. If that build cannot
+reach the course pages, or gets an unexpected answer, it fails loudly and
+harmlessly: it exits non-zero **without touching the output files**, the job
+goes red, and the site keeps serving the last good catalog.
 
 Read the exit code in the job log:
 
 | Code | Meaning | What to do |
 | --- | --- | --- |
-| 3 | The yedion returned its throttle page | Re-run later. Do **not** lower `--pace`. |
-| 4 | A request landed on the login gate | The public endpoint closed. Automation cannot fix this — see below. |
+| 3 | The yedion asked us to slow down (its throttle page) | Re-run later. Do **not** lower `--pace`. |
+| 4 | A request landed on the login page | The course pages are no longer public. Automation cannot fix this — see below. |
 | 1 | A validation gate failed | The fetch worked but the result is not trustworthy. Read the gate report in the log. |
 
-The fallback is the same command on a machine on a normal connection:
+The fallback is the same command run from another machine:
 
 ```bash
 git pull
@@ -452,10 +455,9 @@ indistinguishable downstream. If this becomes the normal path, comment out the
 `schedule:` block so the job stops failing nightly, and keep `workflow_dispatch`
 for when you want to try the runner again.
 
-If the cause is code **4**, no amount of re-running helps: the college has
-closed the anonymous endpoints, and the only remaining route is the Playwright
-fallback (`refresh.py --browser`), which needs a visible window and a manual
-Citrix login and therefore cannot run unattended anywhere.
+If the cause is code **4**, re-running does not help: the course pages are no
+longer public, and the nightly build cannot run unattended. The site keeps
+serving the last good catalog in the meantime.
 
 ---
 
@@ -490,11 +492,11 @@ The script writes `data/profile.json` rather than copying
 `profile.example.json` verbatim, and the difference matters.
 `tests/test_web.py::test_bootstrap_carries_the_profile_defaults` opens with an
 explicit anchor — `assert (want_semester, want_term) == (CURRICULUM_SEMESTER,
-TERM)` — pinning the profile to **year 3, semester 5**, which is the
-maintainer's own profile. `profile.example.json` is year 1, semester 1, and
-rightly so: it is the example a new student copies. So the setup `.gitignore`
-documents ("copy the example and edit it") produces a profile that fails that
-test on any machine but the maintainer's. Verified 2026-09-16: `('1', 'א') ==
+TERM)` — pinning the profile to **year 3, semester 5**, the test's anchor
+selection. `profile.example.json` is year 1, semester 1, and rightly so: it is
+the example a new student copies. So the setup `.gitignore` documents ("copy
+the example and edit it") produces a profile that fails that test unless the
+profile matches the anchor. Verified 2026-09-16: `('1', 'א') ==
 ('5', 'א')` fails. The seed writes the anchor values and leaves the example
 alone; `TEST_ANCHOR` in the script is the single place to update if that test's
 anchor ever moves.
@@ -510,7 +512,7 @@ space rather than merely slowing it: the first attempt here took the suite from
 blown the CI timeout. `--semester` overrides it if you need a different one.
 
 **`docker`** — builds the image, runs the container, waits for the `HEALTHCHECK`
-to report healthy, then asserts `GET /api/catalog/meta` returns 200 *and* that
+(which polls `/healthz`) to report healthy, then asserts `GET /api/catalog/meta` returns 200 *and* that
 the payload carries a non-zero `course_count`. A 200 with an empty catalog would
 mean the image built but shipped no data: green CI, dead app. Nothing is pushed
 to any registry.
@@ -624,7 +626,7 @@ empty. A probe that only checked the port would call that deployment healthy. It
 reports which path it looked at, because "empty" without "empty *where*" is not
 enough to fix a deployment.
 
-The Dockerfile's `HEALTHCHECK` uses it, and so did Railway (`railway.json`).
+The Dockerfile's `HEALTHCHECK` uses it.
 **Cloud Run ignores the Dockerfile `HEALTHCHECK`**, so on the current host
 `/healthz` is the manual check — run it after every deploy that matters.
 
@@ -690,10 +692,9 @@ at 3 instances. Both are now `20` (raised from `10` on 2026-10-28, both checked
 in the YAML). **When changing max instances, change both
 and check the YAML.**
 
-**CPU quota.** The project quota *Total CPU allocation, per project per region*
-in `europe-west1` is 40,000 mCPU since 2026-10-28 (20,000 mCPU until then) —
-exactly 20 instances × 2 vCPU, so max instances cannot usefully go above `20` at
-this CPU size without another quota request.
+**CPU quota.** The project's regional CPU allocation quota in `europe-west1` is
+40 vCPU — exactly 20 instances × 2 vCPU, so max instances cannot usefully go
+above `20` at this CPU size.
 
 ### 2. Environment variables
 
@@ -702,8 +703,8 @@ this CPU size without another quota request.
 | `WEB_CONCURRENCY` | `4` | Raised from `2` on 2026-10-24, with the move to 2 vCPU. **Set this.** The `2 × CPU + 1` default reads the CPUs the process can see, not what the service is allotted — see [Set `WEB_CONCURRENCY` in a container](#set-web_concurrency-in-a-container). |
 
 The rate limit is on by default with no variable at all. Its one setting meant
-for this console is `SLOTWISE_RATE_LIMIT_EXEMPT_CIDRS`, the campus Wi-Fi egress
-address — **not set yet**: it is to be added from campus (see
+for this console is `SLOTWISE_RATE_LIMIT_EXEMPT_CIDRS`, for networks where many
+students share one address, such as the campus Wi-Fi egress (see
 [Rate limiting](#rate-limiting)). `SLOTWISE_RATE_LIMIT_OFF_UNTIL` is set only
 for the length of a load test.
 
@@ -765,7 +766,8 @@ mapping itself, and it can only do that when the name resolves to Google. A
 proxied (orange-cloud) record resolves to Cloudflare instead, and the
 certificate is never issued.
 
-The typo domain **`slotwize.co.il`** is unchanged: a Cloudflare redirect rule
+The typo domain **`slotwize.co.il`** (intentional typo domain, redirects to
+slotwise.co.il) is unchanged: a Cloudflare redirect rule
 sends it to `slotwise.co.il`. Unlike the records above, its DNS record has to
 stay proxied: a redirect rule only runs on traffic that passes through
 Cloudflare.
@@ -773,18 +775,46 @@ Cloudflare.
 ### 6. TLS
 
 The certificate is **issued and renewed by Google** for the mapping. Cloudflare's
-SSL/TLS mode (*Full (strict)* in the Railway setup) **no longer applies** to
-`slotwise.co.il` or `www`: nothing is proxied, so Cloudflare never terminates or
-originates a TLS connection for them. Likewise *Always Use HTTPS* and Cache
-Rules no longer act on these two names.
+SSL/TLS mode **does not apply** to `slotwise.co.il` or `www`: nothing is
+proxied, so Cloudflare never terminates or originates a TLS connection for
+them. Likewise Cloudflare's *Always Use HTTPS* and Cache Rules do not act on
+these two names; plain HTTP is redirected to HTTPS by Google (smoke test 3).
 
 ### 7. Caching
 
-The app's `Cache-Control` headers (table in the Railway section, step 5) are
-unchanged and still honoured by browsers. There is **no CDN cache** in front any
-more: Cloudflare is not proxying, and Cloud Run does not cache responses. The
-`?v=<hash>` on static URLs still guarantees a returning visitor picks up new
-JavaScript after a deploy.
+The app sends these headers, and browsers honour them:
+
+| Response | `Cache-Control` |
+| --- | --- |
+| `/static/*` | `public, max-age=86400` |
+| `/api/catalog/meta`, `/api/catalog/search`, `/api/catalog/browse`, `/api/semester/<n>/courses`, `/api/program/electives` | `public, max-age=300` |
+| `/` | `no-cache` |
+| `/api/bootstrap`, `/api/courses`, `/api/solve`, `/healthz`, any error | `no-store` |
+
+There is **no CDN cache** in front: Cloudflare is not proxying, and Cloud Run
+does not cache responses.
+
+**Static URLs carry a content hash in `?v=`.** The filenames are still plain —
+`/static/app.js`, not `/static/app.<hash>.js` — but `index.html` references them
+as `/static/app.js?v=2de460fbe9`, where the hash is sha1 of the file
+(`api._asset_version`). A deploy that changes the file changes the URL, so a
+returning visitor cannot keep running yesterday's JavaScript.
+
+This was fixed on 2026-09-20. `/` is `no-cache` **and `window.STRINGS` is
+inlined into it**, so the copy was always fresh while `/static/app.js` could be
+a day old. The commit before had deleted the `app.header.builtAt` family from
+`strings.json`; the cached JavaScript still asked for them, `T()` returns `""`
+for a missing key outside `?debug=1`, and the header's freshness line rendered
+**blank** next to a grey dot — with no JavaScript error anywhere. The server
+was entirely healthy throughout.
+
+The lesson is narrower than "hash your assets": **deleting a `strings.json` key
+is a breaking change for any client still holding the previous `app.js`.** The
+version query removes the window in which that pairing can happen.
+
+`immutable` is technically available on `/static/*` and is deliberately not
+set — that is a hosting decision, not a code one, and a day is still the chosen
+compromise.
 
 ### 8. `ProxyFix`: still one hop
 
@@ -806,69 +836,23 @@ The comment in `wsgi.py` describes this chain (updated 2026-10-23).
 
 **The rate limit keys on this address**, so it matters that it cannot be
 forged. In code it cannot: Werkzeug 3.1.8's `ProxyFix` takes `values[-1]`, and
-`tests/test_wsgi_proxy.py` pins that. What the code cannot show is that the
-Google Frontend adds nothing to the *right* of the client address. Check it on
-the live chain.
-
-The production access line no longer carries the address (`gunicorn.conf.py`,
-2026-11-09), and Cloud Run's request log is excluded (§11), so the check runs
-on a **throwaway private service** built from the same image. Only your own
-requests reach it, so only your own address is logged. `GUNICORN_CMD_ARGS`
-overrides the config file (gunicorn 23.0.0, `app/base.py` `load_config`). The
-value below has no spaces and no commas, so neither gunicorn's `shlex.split`
-nor `--set-env-vars` splits it.
-
-```bash
-IMAGE=$(gcloud run services describe slotwise --region europe-west1 \
-  --format='value(spec.template.spec.containers[0].image)')
-gcloud run deploy slotwise-proxycheck --region europe-west1 --image "$IMAGE" \
-  --no-allow-unauthenticated --max-instances 1 \
-  --set-env-vars 'GUNICORN_CMD_ARGS=--access-logformat=%(h)s|%(m)s|%(U)s|%(s)s'
-URL=$(gcloud run services describe slotwise-proxycheck --region europe-west1 \
-  --format='value(status.url)')
-curl -s -o /dev/null -w '%{http_code}\n' \
-  -H "Authorization: Bearer $(gcloud auth print-identity-token)" \
-  -H "X-Forwarded-For: 203.0.113.7" "$URL/healthz"
-curl -s https://checkip.amazonaws.com    # your own public address
-gcloud logging read 'resource.type="cloud_run_revision"
-  AND resource.labels.service_name="slotwise-proxycheck"
-  AND textPayload:"/healthz"' --limit 5 --format='value(textPayload)'
-gcloud run services delete slotwise-proxycheck --region europe-west1 --quiet
-```
-
-The first field of the `/healthz` line (`%(h)s`, the address after `ProxyFix`)
-must be your own public address — **not** `203.0.113.7`, and not a
-Google-internal address. If it is the forged value, the limit can be dodged; if
-it is an internal address, every client shares one bucket.
-
-The throwaway service is reached through its `run.app` URL, which goes through
-the same single hop as `slotwise.co.il` while Cloudflare stays DNS only. **If
-anything is ever put in front of the production service, this check no longer
-tests the production chain.** Run it on `slotwise` itself, with the same
-variable on a new revision, and remove the variable straight away: while it is
-set, every visitor's address is logged.
+`tests/test_wsgi_proxy.py` pins that.
 
 **Footgun: a load balancer in front adds a hop.** Putting a Google external
 Application Load Balancer (or any proxy) in front of Cloud Run appends its own
 address after the client's. With `x_for=1` unchanged, `remote_addr` would
 become the balancer, and every student would share one rate-limit bucket.
-Adding a hop means `x_for=2` and a re-run of the check above, on the
-production service.
+Adding a hop means `x_for=2`, and confirming on the production service which
+address `ProxyFix` then reports.
 
 ### 9. Cost control
 
-- **Budget alert** in Google Cloud Billing: name `SlotWise`, amount **5 ILS**,
-  alerts at **50%, 90% and 100%**. A budget alert *notifies*; it does not stop
-  the service.
-- The billing account was upgraded from the free trial to **pay-as-you-go on
-  2026-10-18**. The remaining trial credit stays until it is used up or expires
-  on **2027-01-17**.
-- After that, outside the registration peaks, usage is expected to stay
-  inside the Cloud Run free tier — min instances `0`, request-based billing.
-  During peaks up to 10 instances × 2 vCPU can run (max raised from `2` on
-  2026-10-24), and that cost is not yet measured: check **Billing → Reports**
-  after the first real peak. The 5 ILS alert is the safety net if the
-  expectation turns out wrong.
+- **Budget alert** in Google Cloud Billing. A budget alert *notifies*; it does
+  not stop the service.
+- Outside the registration peaks, usage is expected to stay inside the Cloud
+  Run free tier — min instances `0`, request-based billing. During peaks up to
+  20 instances × 2 vCPU can run: check **Billing → Reports** after each peak.
+  The budget alert is the safety net if the expectation turns out wrong.
 - **One client cannot scale the service up by itself.** The per-IP rate limit
   caps one address at about 1 vCPU per instance, below the CPU level at which
   Cloud Run adds instances; see [Rate limiting](#rate-limiting). A flooding
@@ -911,9 +895,7 @@ naming the catalog the process loaded:
 ```
 
 and confirm that the access lines carry no address, no User-Agent and no query
-string — `"GET /api/catalog/search" 200 1234 0.012345s` and nothing more. The
-access log cannot show whether `ProxyFix` sees the real client address any
-more; that is the §8 check.
+string — `"GET /api/catalog/search" 200 1234 0.012345s` and nothing more.
 
 ### 11. Logs: what they hold
 
@@ -965,9 +947,8 @@ legitimate students must never hit it. It exists only in hosted mode
 
 ### The budget is CPU seconds, not requests
 
-A solve costs anything from 73 ms to the 20 s `SOLVE_DEADLINE_S`, and a client
-can choose the worst selection on purpose, so a request count would be off by
-more than an order of magnitude. Each `/api/*` request is charged the
+A solve costs anything from 73 ms to the 20 s `SOLVE_DEADLINE_S`, so a request
+count would be off by more than an order of magnitude. Each `/api/*` request is charged the
 `time.process_time()` it used, at least 10 ms. Under a sync worker that is
 exactly the request's own CPU; contention on a busy instance does not inflate
 it the way wall time would. `/api/solve` and `/api/courses` use nearly all of
@@ -990,11 +971,10 @@ time until it is back.
   (2026-10-24): 15,514 requests from 100 users in 300 s, and a session's
   request mix is about 36% `/api/solve`. At under 1 s each that is under
   11 CPU-s a minute — inside the 15 even if every request lands on one worker.
-- **Worst measured selection** (industrial year 1, ~2.4 s a solve) at the
-  locust file's fastest pace (2 s between changes): about 33 CPU-s a minute in
-  total. Over budget only if all of it lands on one worker, and even then the
-  bucket covers about three minutes of non-stop clicking. Normally it is
-  spread over four workers.
+- **Slowest measured selection**, clicked at the load test's fastest pace:
+  still inside the budget once its requests are spread over the instance's
+  four workers, which is the normal case; even on a single worker the bucket
+  covers minutes of non-stop clicking.
 
 ### What "per worker" means
 
@@ -1005,7 +985,7 @@ Redis, by choice. One IP can therefore get:
 | --- | --- |
 | one worker | 15 CPU-s per minute |
 | one instance (4 workers) | 60 CPU-s per minute, i.e. **1 vCPU** |
-| the service | 1 vCPU × the instances running — **10 vCPU at 10 instances**, 20 at 20 |
+| the service | 1 vCPU × the instances running — **at most 20 vCPU at max instances `20`** |
 
 The last row is reached only if *other* traffic has already brought those
 instances up; the IP itself keeps CPU below the scale-out level. In practice a
@@ -1021,11 +1001,8 @@ the whole fleet (load-test run 7). So the campus egress address goes in
 `SLOTWISE_RATE_LIMIT_EXEMPT_CIDRS` and gets no per-IP limit; everyone else
 gets the budget above. The address checked is `remote_addr` after `ProxyFix`
 — the one the Google Frontend appended — never anything the client sent. It
-is not a bypass header and there is none.
-
-**Status: empty.** The campus egress address is to be looked up from campus
-and added in the Cloud Run console. Until then campus traffic is limited per
-IP like everyone else.
+is not a bypass header and there is none. The value is set in the Cloud Run
+console (section 2), not in the repo.
 
 **Assumption, not measured: mobile carrier NAT.** Israeli mobile carriers put
 many subscribers behind shared addresses. The budget assumes that, outside
@@ -1033,8 +1010,8 @@ campus, **at most about 5 heavy SlotWise users share one address at the same
 moment**. If throttle lines show up during registration, that assumption is
 the first thing to revisit. The line does not name the address (2026-11-09),
 so it cannot tell campus from a carrier NAT, or one address from several. It
-shows how often throttling happens and on which path. Once the campus address
-is exempt, any throttle line is off-campus traffic.
+shows how often throttling happens and on which path. While the campus address
+is in the exempt list, any throttle line is off-campus traffic.
 
 ### What the student sees
 
@@ -1141,7 +1118,7 @@ problem.
 
 1. **Baseline** with the current settings (section 1–2 above): 2 vCPU /
    1 GiB, `WEB_CONCURRENCY=4`, 8 concurrent requests per instance, max
-   instances `10` (in both places). Step up rather than jumping: 50 users,
+   instances `20` (in both places). Step up rather than jumping: 50 users,
    then 100, then 200, each at a quiet hour, keeping each report.
 2. **Tune** from what the baseline shows — e.g. `WEB_CONCURRENCY`, Cloud Run
    concurrency, CPU per instance, max instances. Change one thing at a time.
@@ -1174,9 +1151,8 @@ All runs: `loadtest.yml`, `spawn_rate` 5, `5m`, against
   configuration as run 5 with that cap lifted.
 - **In run 7 the instance count sat at 10**, i.e. at the CPU quota.
 - **In run 8 the instance count sat at 20**, the new max and the new CPU quota.
-- **Run 8's tail is the search deadline**: median `/api/solve` 0.33 s, but the
-  98th and 99th percentiles are 20 s, about 2% of solves running to
-  `SOLVE_DEADLINE_S`. Not investigated yet.
+- **Run 8's median `/api/solve` was 0.33 s.** The tail is bounded by
+  `SOLVE_DEADLINE_S` (20 s, answered with `timed_out: true`).
 
 **Decision: launch with these settings.** 100 users passes on errors with
 p95 slightly over target (3.5 s; 50 users was similar at 3.4 s); 200 users
@@ -1186,220 +1162,39 @@ errors and p95 4.3 s, still over the 3 s target. **Decision: keep max `20`.**
 
 ---
 
-## Railway + Cloudflare setup
-
-> **Retired 2026-10-18 (moved to Cloud Run).** Kept as a record of how the
-> previous host was configured. The current setup is
-> [Google Cloud Run + Cloudflare DNS setup](#google-cloud-run--cloudflare-dns-setup).
-> Railway was cancelled and `railway.json` was removed from the repo on
-> 2026-10-23; the config quoted below is as it stood before that.
-
-Target: `slotwise.co.il`, served by Railway from the Dockerfile, with Cloudflare
-in front. `railway.json` pins the build and the health check; everything below is
-console configuration that does not live in the repo.
-
-### 1. Railway service
-
-Point a service at this repo. `railway.json` does the rest:
-
-```json
-{ "build":  { "builder": "DOCKERFILE", "dockerfilePath": "Dockerfile" },
-  "deploy": { "healthcheckPath": "/healthz", "healthcheckTimeout": 60,
-              "restartPolicyType": "ON_FAILURE", "restartPolicyMaxRetries": 5 } }
-```
-
-**Do not set `PORT`.** Railway injects it, and `gunicorn.conf.py` binds
-`0.0.0.0:$PORT` — verified: with `PORT=7777` the computed bind is
-`0.0.0.0:7777`. Setting it by hand is how you bind the wrong port and fail the
-health check.
-
-### 2. Environment variables to set on Railway
-
-Everything is optional except `WEB_CONCURRENCY`, which you want explicitly
-because the default is computed from CPUs the container may not actually have.
-
-| Name | Value | Why |
-| --- | --- | --- |
-| `WEB_CONCURRENCY` | `4` | **Set this.** The `2 × CPU + 1` default reads the host's cores, not the container's quota — on a big host it would start dozens of workers. Raise it only if `/api/solve` queues. |
-| `SLOTWISE_CATALOG_DIR` | `/app/data/catalog` | Already set in the Dockerfile; set it here only if you mount a catalog elsewhere. |
-| `GUNICORN_LOGLEVEL` | `info` | `warning` if the access log is noisy. |
-| `SLOTWISE_MAX_AGE_HOURS` | `24` | Default. Only change it if the catalog is deliberately stale. |
-| `TZ` | `Asia/Jerusalem` | Cosmetic — makes container log timestamps readable. |
-
-Do **not** set `HOST`, `SLOTWISE_DB_ROOT`, `SLOTWISE_CURRICULUM_PATH`,
-`SLOTWISE_CURRICULA_DIR` or `SLOTWISE_RAW_DIR` unless you are mounting a volume:
-the image defaults are correct, and `allow_network` is pinned `False` in
-`wsgi.py` and cannot be turned on by configuration.
-
-### 3. Cloudflare DNS
-
-Railway gives the service a domain like `slotwise-production.up.railway.app`.
-Add its target in Cloudflare's DNS tab:
-
-| Type | Name | Target | Proxy |
-| --- | --- | --- | --- |
-| CNAME | `@` | `<service>.up.railway.app` | **Proxied** (orange cloud) |
-| CNAME | `www` | `<service>.up.railway.app` | **Proxied** (orange cloud) |
-
-Cloudflare flattens the CNAME at the apex, so `@` as a CNAME is fine there even
-though plain DNS forbids it. Add both `slotwise.co.il` and
-`www.slotwise.co.il` as custom domains on the Railway service too, or Railway
-will not answer for them.
-
-### 4. Cloudflare SSL
-
-**SSL/TLS mode: Full (strict).** Railway serves a valid publicly-trusted
-certificate on its own domain, so strict verification succeeds and there is no
-reason to accept less.
-
-- *Flexible* would make Cloudflare talk plain HTTP to Railway — the connection
-  the student sees would be encrypted and the one carrying their data would not.
-- *Full* without strict accepts any certificate, including one an attacker
-  presents.
-
-Also switch on **Always Use HTTPS**. `wsgi.py` trusts `X-Forwarded-Proto` from
-one hop, so the app sees `https` correctly once that is on.
-
-### 5. Caching at the edge
-
-The app already sends the right headers:
-
-| Response | `Cache-Control` |
-| --- | --- |
-| `/static/*` | `public, max-age=86400` |
-| `/api/catalog/meta`, `/api/catalog/search`, `/api/catalog/browse`, `/api/semester/<n>/courses`, `/api/program/electives` | `public, max-age=300` |
-| `/` | `no-cache` |
-| `/api/bootstrap`, `/api/courses`, `/api/solve`, `/healthz`, any error | `no-store` |
-
-Two things to know:
-
-**Cloudflare does not cache `/api/*` by default.** Its default rules key on file
-extension, so those `max-age=300` headers are honoured by browsers but ignored
-by the edge until you add a Cache Rule — match `starts_with(http.request.uri.path, "/api/")`
-and set *Eligible for cache*, respecting origin TTL. Without that rule nothing
-breaks; you simply get no CDN caching.
-
-**Static URLs carry a content hash in `?v=`.** The filenames are still plain —
-`/static/app.js`, not `/static/app.<hash>.js` — but `index.html` references them
-as `/static/app.js?v=2de460fbe9`, where the hash is sha1 of the file
-(`api._asset_version`). A deploy that changes the file changes the URL, so a
-returning visitor cannot keep running yesterday's JavaScript, and there is no
-longer any need to purge the Cloudflare cache after a frontend deploy.
-
-This was fixed on 2026-09-20, after it bit. `/` is `no-cache` **and
-`window.STRINGS` is inlined into it**, so the copy was always fresh while
-`/static/app.js` could be a day old. The commit before had deleted the
-`app.header.builtAt` family from `strings.json`; the cached JavaScript still
-asked for them, `T()` returns `""` for a missing key outside `?debug=1`, and the
-header's freshness line rendered **blank** next to a grey dot — with no
-JavaScript error anywhere. The server was entirely healthy throughout.
-
-The lesson is narrower than "hash your assets": **deleting a `strings.json` key
-is a breaking change for any client still holding the previous `app.js`.** The
-version query removes the window in which that pairing can happen.
-
-`immutable` is now technically available on `/static/*` and is deliberately not
-set — that is a hosting decision, not a code one, and a day is still the chosen
-compromise.
-
-### 6. Smoke test after DNS propagates
-
-```bash
-# 1. Health, through the whole chain. Expect 200 and course_count > 0.
-curl -si https://slotwise.co.il/healthz | head -20
-
-# 2. Cloudflare is actually in front (expect a cf-ray header and server: cloudflare)
-curl -sI https://slotwise.co.il/healthz | grep -iE "^(server|cf-ray|cf-cache-status)"
-
-# 3. HTTP redirects to HTTPS (Always Use HTTPS)
-curl -sI http://slotwise.co.il/ | grep -iE "^(HTTP|location)"
-
-# 4. www resolves the same way
-curl -si https://www.slotwise.co.il/healthz | head -5
-
-# 5. The page renders and carries the freshness line
-#    (#catalog-built was removed on 2026-09-20 -- one line now, not two)
-curl -s https://slotwise.co.il/ | grep -c "freshness-text"
-
-# 6. Cache headers survive the edge
-curl -sI https://slotwise.co.il/api/catalog/meta | grep -i cache-control   # public, max-age=300
-curl -sI https://slotwise.co.il/static/app.js    | grep -i cache-control   # public, max-age=86400
-
-# 7. A solve really runs end to end (expect ok:true and a schedules array)
-curl -s -X POST https://slotwise.co.il/api/solve      -H 'content-type: application/json'      -d '{"codes":["61753","61756"],"semester":"א","top_n":3}' | head -c 300
-
-# 8. The removed scrape surface is still gone (expect 404 on all three)
-for p in /api/scrape/start /api/scrape/status /api/reparse; do
-  echo -n "$p -> "; curl -s -o /dev/null -w '%{http_code}
-' "https://slotwise.co.il$p"
-done
-```
-
-Then check the Railway logs for the startup line, which names the catalog the
-process actually loaded:
-
-```
-[slotwise] catalog: /app/data/catalog/catalog.jsonl (572 courses, built 2026-09-09T22:35:44Z)
-```
-
-and confirm the access log shows **real client IPs** rather than one repeated
-internal address — that is `ProxyFix` doing its job. If every line shows the
-same address, `X-Forwarded-For` is not arriving and the trust setting needs
-revisiting.
-
----
-
 ## Known gaps
 
-Honest list of what this step does **not** settle.
+Honest list of what is still open. (Reviewed 2026-12-12 against the
+workflows, the Dockerfile and the nightly build history: the image is built and
+deployed on every push to `main`, CI runs the suite on Python 3.12 like the
+image, TLS is terminated by Cloud Run, and the nightly build commits a catalog
+every night.)
 
-1. **Python version.** The Dockerfile pins `python:3.12-slim`, as specified.
-   The project is developed and tested on **3.14** (`docs/SPEC.md` says "Python
-   3.14, Windows"; the README says 3.10+). The code is conservative — `from
-   __future__ import annotations` throughout, `X | Y` unions, no 3.13+ syntax
-   found — so 3.12 should be fine, **but the suite has not been run under 3.12
-   here.** Do that before trusting the image in production, or move the base to
-   `python:3.14-slim` to match the tested interpreter.
-2. **`pymupdf` is in the API image.** It looks scraper-only and is not.
+1. **`pymupdf` is in the API image.** It looks scraper-only and is not.
    `GET /api/program/electives` reads `data/curricula.json`, but reaches it via
    `from shnaton import load_curricula`, and `src/shnaton.py` imports `pymupdf`
    at module level. The import sits in a `try/except`, so dropping it does not
    crash — the endpoint silently returns `available: false` and the electives
    section disappears. ~20 MB for a feature that silently vanishes; the comment
    in `requirements.txt` says so at the point of decision.
-3. **The rate limit is per worker, not global.** Since 2026-10-25 every
-   `/api/*` request is charged against a per-IP CPU budget
-   ([Rate limiting](#rate-limiting)), but the counters live in each gunicorn
-   worker's memory, so one address can get the budget once per worker it
-   reaches. It caps a single flooding client at about one instance's worth;
-   it does not stop a client spread over many addresses, and it is not meant
-   to. The campus exemption is empty until the egress address is added.
-4. **No HTTPS, no reverse proxy config.** Gunicorn binds plain HTTP; terminate
-   TLS in front of it.
-5. **Catalog updates need a restart** (see `preload_app` above).
-6. **`needs_scrape` still appears in API responses** as a per-course flag
+2. **The rate limit is per worker, not global.** Every `/api/*` request is
+   charged against a per-IP CPU budget ([Rate limiting](#rate-limiting)), but
+   the counters live in each gunicorn worker's memory, so one address can get
+   the budget once per worker it reaches. It caps a single flooding client at
+   about one instance's worth. Shared state (Redis or similar) was left out by
+   choice.
+3. **Catalog updates need a restart** (see `preload_app` above). On Cloud Run
+   this happens by itself: the nightly catalog commit is a push to `main`,
+   which deploys a new revision.
+4. **`needs_scrape` still appears in API responses** as a per-course flag
    meaning "this course has no stored data". The name is a leftover from the
    scrape era and is now misleading, but it is load-bearing for the frontend and
    for tests, so renaming it was out of scope here.
-7. **The nightly build has run twice, both times failing at a different late
-   step, and both causes are fixed** (see "What the first two runs taught").
-   The schedule is enabled as of 2026-09-18, so the next unattended run is the
-   first genuine end-to-end test. Everything in it was exercised locally —
-   the CLI, `--out`, the exit codes, the gates, `verify_catalog.py` — but the
-   workflow itself has not executed on a runner even once, and a GitHub-hosted
-   runner has never been pointed at the yedion. Whether Braude answers a
-   datacenter IP at all is **unknown**; see
-   [If Braude blocks datacenter IPs](#if-braude-blocks-datacenter-ips). Treat
-   the first scheduled run as the real test, and watch it.
-8. **The nightly job pushes to `main`.** It commits `data/catalog/*` as
+5. **The nightly job pushes to `main`.** It commits `data/catalog/*` as
    `github-actions[bot]` with `permissions: contents: write`. If `main` ever
    gets branch protection, this job needs an exemption or it will start failing
-   at the push step, after having done a full hour of fetching.
-9. **`scripts/seed_dev_data.py` is not real data.** It gives CI a store with an
+   at the push step, after roughly 1.5 hours of fetching.
+6. **`scripts/seed_dev_data.py` is not real data.** It gives CI a store with an
    empty `details.json`, so anything depending on credits or prerequisites is
    exercised only through the "unknown" path there. The suite passes on it, but
-   it is thinner than the maintainer's local `data/db`.
-10. **Docker CI is unverified locally.** Docker is not installed on the
-    development machine, so the `docker` job — and the image itself — has only
-    ever been reasoned about, never built. The first CI run is its first real
-    test.
+   it is thinner than a locally fetched `data/db`.

@@ -11,7 +11,7 @@
 flowchart TD
     A["הידיעון<br/>info.braude.ac.il/yedion/fireflyweb.aspx<br/>prgname=S_LOOK_FOR_NOSE"]
     B["שליפה ב-HTTP, בלי התחברות<br/>src/yedion_http.py<br/>YedionHTTP.fetch_course()"]
-    C["HTML גולמי על הדיסק<br/>data/raw/61753_1.html<br/>572 דפי קורס"]
+    C["HTML גולמי על הדיסק<br/>data/raw/61753_1.html<br/>כ-575 דפי קורס"]
     D["פענוח<br/>src/parser.py<br/>parse_course_page()"]
     E["אובייקטים<br/>src/models.py<br/>Meeting ⊂ Group ⊂ Course"]
     F["אחסון<br/>src/store.py<br/>data/db/sections.json"]
@@ -46,7 +46,7 @@ flowchart TD
    שהשנה נתפסה, ואז GET לכל קוד; מוסר מחרוזת HTML.
    **שומרים את הדף לפני שמפענחים אותו — כדי שאפשר יהיה לתקן באג בפרסר ולהריץ
    מחדש בלי לגעת בשרת של המכללה.**
-3. **HTML גולמי · `data/raw/`** — 572 דפי קורס (ועוד דפי פרטים, קטלוג וסשן);
+3. **HTML גולמי · `data/raw/`** — כ-575 דפי קורס (ועוד דפי פרטים, קטלוג וסשן);
    מוסר טקסט לפרסר, ומאפשר לפענח הכול מחדש בלי לגעת ברשת.
 4. **פענוח · `src/parser.py`** — `parse_course_page()` מוציא מהדף קבוצות, מרצים,
    ימים, שעות, בניינים וחדרים; מוסר `ParseResult` — קורס ורשימת אזהרות.
