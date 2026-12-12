@@ -1,5 +1,8 @@
 # Deferred — things a phase found but did not fix
 
+Internal engineering log: known issues, why each was deferred, and how closed
+ones were resolved. For how SlotWise works today, see README.md.
+
 Anything noticed during the UI overhaul that belongs to a later phase, or to no
 phase at all, gets written here the moment it is noticed. The point is that none
 of it is rediscovered in Phase 9 as a surprise.
@@ -21,10 +24,10 @@ Mechanism in `tests/conftest.py` (freezes `SLOTWISE_CATALOG_DIR` only) and
 **What:** `conftest.py` points the shipped catalog at the frozen
 `tests/fixtures/catalog/` (built `2026-09-09T22:35:44Z`), but the browser tests'
 `create_app()` still reads the default `SLOTWISE_DB_ROOT`, i.e. the gitignored
-`data/db/`. On the machine that found this, `data/db/sections.json` holds 572
+`data/db/`. On the machine that found this, `data/db/sections.json` held 572
 courses — 565 fetched on 2026-09-29, 6 on 2026-09-30, 1 on 2026-09-06 — and
 **571 of them are newer than the frozen catalog**, so the newest-first merge (closed entry *Local `sections.json` shadows
-the shipped catalog*, below) serves the local scrape instead of the fixture. The
+the shipped catalog*, below) serves the local fetch instead of the fixture. The
 local copy of `11069` has a third group, `271060310/3`, that the fixture lacks:
 with the test's blocked window two rows come out dead, and
 `locator(".lect-course.is-open tbody tr.is-dead").click()` fails Playwright's
@@ -38,7 +41,7 @@ at an empty directory.
 **What would fix it:** `conftest.py` also pinning `SLOTWISE_DB_ROOT` to an empty
 temporary directory, so a local test run sees exactly what CI sees.
 **Why not now:** `tests/conftest.py` sits under the rule that existing test files
-are not modified (`docs/SPEC_WEB.md:214`), and the session that found it was
+are not modified (`docs/SPEC_WEB.md`, "Tests"), and the change that found it was
 doing UI work.
 
 ### Seventeen more tests fail locally only; fifteen pass with an empty `data/db` — **noted 2026-11-09**
@@ -98,7 +101,7 @@ test as skipped. `data/profile.json` is the untested suspect.
 `tests/test_course_programs_label_browser.py` (added 2026-11-09) hit the same
 dialog and avoids it by choosing semester א and closing the dialog if it opens.
 Doing the same in `_continue()` would mean editing an existing test file, which
-needs the user's word (`docs/SPEC_WEB.md:214`).
+needs a maintainer decision (`docs/SPEC_WEB.md`, "Tests").
 
 **Also intermittent:** `test_header_freshness_line.py` (5 tests) failed once in
 the full parallel run and passed on every rerun.
@@ -125,7 +128,7 @@ a total of 1 through `fill(lecturersHits, …)`. In
 and `::test_names_are_compared_like_the_server_compares_them` (1/1). And
 `tests/test_results_page_browser.py::test_the_lecturer_count_is_a_visible_pill_when_preferences_exist`
 (line 398, one ranked lecturer). Existing tests may not be modified
-(`docs/SPEC_WEB.md:214`).
+(`docs/SPEC_WEB.md`, "Tests").
 
 ### `scheduler.py` keeps its own yedion attendance rule — **noted 2026-10-10**
 **Where:** `scheduler.note_requires_attendance`, `seed_attendance_defaults`,
@@ -155,10 +158,10 @@ PDF shares in WhatsApp as well.
 **Owner:** none — a decision, not a defect.
 **What:** pinning could fix one group; ranking names a lecturer for a kind. When the
 same lecturer teaches two groups of the same kind, the student cannot say which one.
-On the fixture store: מר זלדנר איליה teaches 61756 תרגול in /1 (ג׳ 14:50) and /4
+On the fixture store: מר מרצה א׳ teaches 61756 תרגול in /1 (ג׳ 14:50) and /4
 (ד׳ 08:30), and 61757 מעבדה in /2, /4 and 271070310/1.
-**Why accepted:** the user chose ranking as the only control (2026-10-09), knowing
-this. Blocked times still exclude a group by its hours, which covers the common
+**Why accepted:** maintainer decision (2026-10-09): ranking is the only control,
+knowing this. Blocked times still exclude a group by its hours, which covers the common
 case of "not that day".
 
 ### On the recommended SE year 3 courses an overlap never saves a day — **accepted 2026-10-09**
@@ -174,8 +177,8 @@ or 3, with no ranking. Before, a waived lesson alone on a
 day made that day not count, and that was the whole of what overlaps saved here:
 with the 61759 lecture waived at target 3, the first overlap ranked #9; it now
 ranks #88. An overlap still enters the order when it honours a ranked lecturer
-(item 3): with 11069 שו"ת ranked ד"ר סוקולובסקי איזבלה it is #6.
-**Why accepted:** the user chose to count every day (2026-10-09), so that a day
+(item 3): with 11069 שו"ת ranked ד"ר מרצה א׳ it is #6.
+**Why accepted:** decided 2026-10-09 to count every day, so that a day
 the timetable puts on campus is a day on campus. The overlap tests in
 `tests/test_rendered_copy_browser.py` rank that lecturer to get an overlap.
 
@@ -188,12 +191,12 @@ SPEC.md is the original specification and is left as written; this entry records
 that its formula no longer describes the engine.
 
 ### A protected test will break at the next fixture refresh — **found 2026-10-03, needs permission then**
-**Where:** `tests/test_attendance.py` (protected; `docs/SPEC_WEB.md:214`, CLAUDE.md).
+**Where:** `tests/test_attendance.py` (protected; `docs/SPEC_WEB.md`, "Tests", CLAUDE.md).
 * Its brute-force check `legal_combinations` is at :142-158.
 * The assertions that require the engine to match it are at :318, :372 and :680.
 
-**Owner:** whoever next runs `scripts/update_test_fixture.py`. **That run needs the
-user's permission to change the test.**
+**Owner:** whoever next runs `scripts/update_test_fixture.py`. **That run needs a
+maintainer decision to change the test.**
 **What:**
 * `legal_combinations` counts every group as allowed. It does not know the
   2026-10-03 rule that a group with no meetings is never chosen when its
@@ -251,7 +254,7 @@ already says "קבוצה מלאה". Doing it would also take:
 ### Tests that start a server read the real `data/db` — four fail on a store written by `webapp.py`
 **Where:** `tests/test_hosted_missing_groups.py` (4 of its 7 tests); more generally,
 any test that calls `create_app()` without pointing `SLOTWISE_DB_ROOT` elsewhere.
-**Owner:** unassigned. The file is protected (`docs/SPEC_WEB.md:214`: do not modify existing
+**Owner:** unassigned. The file is protected (`docs/SPEC_WEB.md`, "Tests": do not modify existing
 tests), so this is recorded, not changed.
 **What:** `create_app()` reads `data/db` when it exists. `conftest.py` freezes the
 catalog (`SLOTWISE_CATALOG_DIR` = `tests/fixtures/catalog`) but not the store, so a
@@ -355,7 +358,7 @@ added changes nothing here.
 passed at commits 3 and 4 and fails now, which looks like a regression and is
 not: the test fails **3 of 3 in isolation at every one of the three states,
 including `e6aaafb`**. The in-suite passes were the race landing the other way
-when earlier tests had warmed the page. Two green runs were luck.
+when earlier tests had warmed the page, so those passes do not count as evidence.
 
 **Consequence for the fix:** whoever fixes `fitBlocks()` gets this test back for
 free, and should check it rather than only the clipping. Until then the browser
@@ -409,8 +412,8 @@ scale that restores it arrives with whichever palette direction is chosen.
 **Where:** `T()` in `app.js`, Jinja rendering in `api.py`, `strings.py:load()`.
 **Owner:** closed — fixed the moment it was found, not deferred.
 **What happened:** the score panel shipped with every label blank and the penalty
-bars showing `compactness` / `gaps` / `soft_conflict`. Root cause on the reporter's
-machine was a stale copy of the strings tree; the *reason it could ship* was that a
+bars showing `compactness` / `gaps` / `soft_conflict`. Root cause on the machine where it
+was reported was a stale copy of the strings tree; the *reason it could ship* was that a
 missing key degraded silently — to `""` at some call sites and to the key name at
 others. 545 of 548 tests passed on that page.
 **Root cause, confirmed:** `app.js` is a static file, so the browser always
@@ -442,13 +445,6 @@ worked example instead of `סוג רכיב`:
 **Worth recording as a habit, not just a fix:** this entry sat open for weeks
 describing a rewrite that was never needed. A deferred item should name the exact
 lines it means, or it grows in the retelling.
-
-### The staleness banner and the header both offer a refresh
-**Where:** `#btn-refresh` in the header, and the banner's `עדכן נתונים` action.
-**Owner:** unassigned — needs a product call.
-**Why not now:** the brief asks for "one refresh button" *and* specifies a button
-inside the banner. Both are implemented; the banner is now rare enough that the
-common screen has exactly one. Flagged so it is a decision and not an oversight.
 
 ### Colour-blind distinguishability of the ten course colours — **measured 2026-09-08, and it is worse than this entry used to say**
 **Where:** `--course-0..9` in `src/web/static/style.css`.
@@ -543,7 +539,7 @@ reproduced since. Chased properly before being written off:
 | that module alone | 20 passed |
 | that module + `test_phase6_states_browser` | 28 passed |
 | same two, with a suspected fixture bug deliberately restored | 28 passed |
-| orphaned Playwright browsers | none — the 26 chromium processes were the user's own Chrome/Edge |
+| orphaned Playwright browsers | none — the chromium processes found were not Playwright's |
 | full suite, second run | **665 passed, 0 failed** |
 
 **Why it is believed to be timing:** `choose()` changes year and semester, which
@@ -576,16 +572,6 @@ ticks first and does genuinely untick.
 **What would fix it:** tick before unticking, exactly as the five mechanical
 repairs in `5c10640` do.
 
-### `עדכן נתונים מהידיעון` must disappear entirely if this is ever hosted
-**Where:** the button, `/api/scrape/start`, `/api/scrape/status`.
-**Owner:** whoever does the hosting work — see `HOSTING_NOTES.md` row 3.
-**Why:** a hosted student has no scrape of their own, and the endpoint has no auth
-or rate guard, so exposing it publicly makes the app an open relay to Braude's
-server. Phase 10 moves the button into `פרטים טכניים`; hosting removes it.
-**The functionality does not vanish, it changes owner:** the catalog rebuild
-becomes a server cron running `build_catalog.py`, which is the same paced fetch
-and the same six validation gates with a different trigger.
-
 ### No course can be marked "required for my degree" — Phase 6 follow-up
 **Where:** course selection in step 2; consumed by `scheduler.day_relaxations()`
 and the "מה יאפשר N ימים" list in step 3.
@@ -608,40 +594,6 @@ toggle, so `day_relaxations()` can exclude marked courses from the candidate
 units entirely rather than ranking them low. Note that a required course inside a
 tied package makes the whole package non-droppable.
 
-### `runtime.reparseBusy` is dead state that is permanently `false`
-**Where:** `src/web/static/app.js` — initialised at the `runtime` block, read at
-four sites (`anyBusy()`, the scrape summary line, the header phase line, and the
-disable check that survived).
-**Owner:** unassigned — a tidy-up, not a bug.
-**What:** the reparse button was removed on 2026-09-07 and `startReparse()` with
-it, so nothing ever sets the flag true. Four branches now cannot fire.
-**Why not removed:** the reads live inside the busy/phase logic that the *scrape*
-path still uses. Deleting them means editing shared state machinery for no
-user-visible gain, and this change had already grown large. Worth doing next time
-that code is opened for another reason — dead state that is always false is
-exactly what misleads a reader who assumes it can be true.
-
-### `/api/reparse` reads `data/raw`, which a fresh clone does not have
-**Where:** `src/web/api.py` (`/api/reparse`), `reparse.py`, and
-`tests/test_web.py` §6ב which covers the endpoint.
-**Owner:** a decision waiting, not a loose end.
-**What:** reparse rebuilds the database from the raw HTML in `data/raw/`. That
-directory is gitignored, so on a fresh clone the endpoint operates on an empty
-directory and always will. The button is gone; the endpoint remains and is
-tested.
-**The three options, for when this is decided:**
-1. **Make it a maintainer CLI only.** `reparse.py` already is one, and
-   `build_catalog.py` does the same job better — it reparses *and* validates.
-   Removing the HTTP endpoint means editing `tests/test_web.py`, which the
-   standing rule forbids, so it needs an explicit decision to lift that.
-2. **Repoint it at the shipped catalog.** "Reparse" becomes "reload
-   `data/catalog.jsonl`", which is meaningful on any machine and costs no
-   network. Closest to what a user would expect the words to mean.
-3. **Leave it.** It is harmless: it returns an honest "nothing to reparse" on a
-   clone. The cost is an endpoint whose name promises something it cannot do.
-**Recommendation:** option 2 when Phase 9 or hosting work touches this area.
-Option 1 is cleaner but pays a test-file edit for an endpoint nobody calls.
-
 ---
 
 ### A thin local course entry masks a fuller shipped one — the merge is per course, not per group
@@ -663,19 +615,18 @@ the default six. No course anywhere returns zero groups. Local was never *ahead*
 shipped on any course — 570 identical, 2 behind, 0 better.
 **What was done instead:** the two stale entries were deleted from `data/db/sections.json`
 (572 → 570 stored; still 572 visible, the catalog supplies the rest). Both now return
-3 groups / 3 meetings from `source: "shipped"`. Verified against the running server on
-port 5000, not a throwaway one.
+3 groups / 3 meetings from `source: "shipped"`. Verified against the long-running local
+server, not a throwaway one.
 **Why the mechanism was not fixed:** making the merge group-aware changes read semantics
-for all 572 courses, and this was found the night before the presentation. The data fix
+for all 572 courses, too broad a change for the time it was found. The data fix
 is exact and reversible; the code fix is the right one and should be done when this area
 is next opened. Note the merge is also why `_store_for(semester)` is currently close to a
 no-op — a local entry that covers every code is never semester-filtered on read, only the
 shipped layer is.
 **Not to be confused with** "sections.json was emptied by a running server". It was not:
-the file was 1.5 MB with 572 courses and 1,445 groups throughout. The
-`Schedule_Builder_backup_20260906` copy is **smaller** — 433 courses, 1,169 groups, and
-one `הקורס מלא` lecturer value that `ba8a34e` had just fixed — so restoring it would have
-deleted 139 courses and reintroduced the pollution.
+the file was 1.5 MB with 572 courses and 1,445 groups throughout. The older
+`Schedule_Builder_backup_20260906` copy is smaller (433 courses, 1,169 groups) and still
+carries a `הקורס מלא` lecturer value that `ba8a34e` fixed, so it is not a restore source.
 
 ---
 
@@ -698,15 +649,14 @@ title and this line has to change with it.
 **Known limit of that line:** `hintDefault` renders whenever there is no conflict,
 so it stays on screen after a schedule has been built, where it reads as a legend
 rather than an instruction. The version that names only what is still missing, and
-goes quiet once both are satisfied, was written up and deliberately not built the
-night before the presentation — `sectionState()` already computes everything it
-would need.
+goes quiet once both are satisfied, was written up and deliberately not built —
+`sectionState()` already computes everything it would need.
 **Why not fixed properly:** a fourth state is a design decision with a colour and a
-non-colour marker attached (Phase 7 rule 5), found the night before the
-presentation. The hint line carries the information correctly in the meantime.
-**Also noticed:** `app.header.refresh` is referenced by `T()` in `app.js` but does
-not exist in `strings.json` — pre-existing, and it survives only because `T()` falls
-back. Not touched here.
+non-colour marker attached (Phase 7 rule 5), out of scope for the change that found
+it. The hint line carries the information correctly in the meantime.
+**Also noticed (since resolved):** `app.header.refresh` was referenced by `T()` in
+`app.js` but did not exist in `strings.json`. The header refresh button is gone, and
+the key now appears only as an example in `T()`'s doc comment.
 
 ---
 
@@ -766,10 +716,9 @@ options.
 So the same six courses report anywhere from 152 to 3600 depending on a checkbox
 that has nothing to do with how many timetables exist. A bare number under the label
 `מערכות אפשריות` reads as "I have N options", and past 152 that is false.
-**Correction to what this file used to imply:** an earlier session reported the
-number as "the legal count, 152, not the search space" and kept the tile on that
-basis. That was measured only in the default all-attendance-required case and was
-wrong as a general statement. The reporter was right.
+**Correction to what this file used to imply:** the number was once described as
+"the legal count, 152, not the search space", and the tile kept on that basis. That
+holds only in the default all-attendance-required case, not as a general statement.
 **Also removed with it:** `app.schedule.noteFound`, `noteTruncated` and `noteElapsed`
 — three strings Phase 1 stopped rendering but left in `strings.json`, including
 `(חישוב: {ms} מ״ש)`, the millisecond timing the brief names by hand.
@@ -787,7 +736,7 @@ visible in the wording. Do not re-point a tile at `feasible_count`.
 the `if (state.allHours) return { start: fullStart, end: fullEnd };` branch in
 `gridBounds()` (`src/web/static/app.js`). Strings `app.grid.showAllHours` and
 `showAllHoursTitle` deleted with it.
-**Why it went:** the control did nothing on the reporter's schedules, and a control
+**Why it went:** the control did nothing on the schedules it was reported on, and a control
 that does nothing is worse than no control.
 **It was not broken — this was checked before deleting, and the distinction matters.**
 The crop works. Measured through `/api/solve` on real data, cropped vs full range:
@@ -803,8 +752,8 @@ The crop works. Measured through `/api/solve` on real data, cropped vs full rang
 End to end in a browser, grid height with the toggle off vs on: **514px vs 1130px**
 on a narrow schedule, **1130px vs 1130px** on the default six. So the wiring was
 intact all the way from the checkbox to the render; the six simply fill the
-08:00–20:00 window, and cropping a full window is a no-op. The reporter saw a dead
-control because their timetable spans the day, not because the feature was dead.
+08:00–20:00 window, and cropping a full window is a no-op. The control looked dead
+because that timetable spans the day, not because the feature was dead.
 **What this costs:** there is no longer any way to see the empty hours around a
 short day. That was the toggle's whole purpose, and for a student whose classes run
 10:30–12:20 the grid is now four hours tall with no way to widen it. Nobody asked
@@ -832,9 +781,8 @@ reintroduced by accident.
 
 ### Ten fields in the `/api/bootstrap` `db` payload have no reader — settle in one pass
 **Where:** `_db_snapshot()` in `src/web/api.py`.
-**Owner:** one deliberate pass, **after the presentation**. Deleting fields from a
-public surface during the week it is being demonstrated is not a trade worth making
-for tidiness.
+**Owner:** one deliberate pass, not mixed into other work. Deleting fields from a
+public surface is not a trade worth making for tidiness alone.
 **What:** of the fifteen keys `_db_snapshot()` returns, ten are read by nothing —
 not `app.js`, not the tests, not `refresh.py`, not the CLI:
 
@@ -877,7 +825,7 @@ this block unreferenced, so the two belong together in whoever's head does the p
 | `201029` | אנליזה קומפלקסית | curriculum only |
 | `201178` | מבוא לאופטימיזציה | curriculum only |
 
-**Not a scraper bug, and not a `build_catalog.py` bug.** `build_catalog.py`
+**Not a bug in the fetcher (`scraper.py`), and not a `build_catalog.py` bug.** `build_catalog.py`
 fetches exactly the codes in `data/db/catalog.json` — the yedion's own index of
 what is taught this year, pulled fresh every night by the
 `refresh.py --catalog-only` step in `.github/workflows/build-catalog.yml`. That
@@ -933,11 +881,11 @@ twice, and it passed in the next full run.
 **Why:** the check reads the rank "pop" (250 ms scale to 1.2 and back,
 `docs/DESIGN.md` → Lecturers) after a fixed wait. Under three workers the
 animation can finish, or not yet start, outside that window. The code under test
-was not changed in that session (the courses-step cleanup).
+was not changed by the work that saw it (the courses-step cleanup).
 **What would fix it:** assert the animation was triggered (a class or an
 `animationstart` event) instead of sampling its state at a fixed time, or the
 settled-page signal the entry above proposes.
-**Why not now:** the user asked for it to be recorded, not fixed. It is a
+**Why not now:** maintainer decision: recorded, not fixed. It is a
 protected test file.
 
 ### `test_the_bottom_bar_goes_away_when_the_window_widens` failed once in CI, then passed — **noted 2026-11-10, not fixed**
@@ -954,9 +902,65 @@ on its own (`display: none !important`); if Chrome drops focus from the hidden
 button before the `WIDE_QUERY` handler runs, `bar.contains(document.activeElement)`
 is already false and the move is skipped.
 **Owner:** the next change to the bottom bar's focus handling.
-**Why not now:** the user asked for it to be recorded, not fixed.
+**Why not now:** maintainer decision: recorded, not fixed.
 
 ## Closed
+
+### `עדכן נתונים מהידיעון` must disappear entirely if this is ever hosted — **closed before hosting, the button and endpoints are removed**
+**Resolved:** the button, `/api/scrape/start` and `/api/scrape/status` were removed
+when the app was packaged for hosting (see the comment at section 7 of
+`src/web/api.py`). The catalog is rebuilt by the nightly `build_catalog.py` job.
+**Where (historical):** the button, `/api/scrape/start`, `/api/scrape/status`.
+**Owner:** whoever does the hosting work — see `HOSTING_NOTES.md` row 3.
+**Why:** a hosted student has no fetch of their own, and the endpoint had no auth
+or rate guard, so exposing it publicly would let any visitor trigger requests to
+the college's server. Phase 10 moved the button into `פרטים טכניים`; hosting
+removed it.
+**The functionality does not vanish, it changes owner:** the catalog rebuild
+becomes a server cron running `build_catalog.py`, which is the same paced fetch
+and the same six validation gates with a different trigger.
+
+### `runtime.reparseBusy` is dead state that is permanently `false` — **closed before hosting, the flag is gone**
+**Resolved:** `runtime.reparseBusy` no longer exists in `app.js`; it went with the
+live fetch machinery when the app was packaged for hosting.
+**Where (historical):** `src/web/static/app.js` — initialised at the `runtime` block, read at
+four sites (`anyBusy()`, the fetch summary line, the header phase line, and the
+disable check that survived).
+**Owner:** unassigned — a tidy-up, not a bug.
+**What:** the reparse button was removed on 2026-09-07 and `startReparse()` with
+it, so nothing ever set the flag true. Four branches could not fire.
+**Why not removed then:** the reads lived inside the busy/phase logic that the
+fetch path still used. Deleting them meant editing shared state machinery for no
+user-visible gain. Dead state that is always false is exactly what misleads a
+reader who assumes it can be true.
+
+### `/api/reparse` reads `data/raw`, which a fresh clone does not have — **closed before hosting, option 1: the endpoint is removed**
+**Resolved:** `POST /api/reparse` was removed together with `/api/scrape/start` and
+`/api/scrape/status` when the app was packaged for hosting (comment at section 7
+of `src/web/api.py`). Reparsing is the maintainer CLI `reparse.py`, and
+`build_catalog.py` reparses and validates.
+**Where (historical):** `src/web/api.py` (`/api/reparse`), `reparse.py`, and
+`tests/test_web.py` §6ב which covered the endpoint.
+**What:** reparse rebuilds the database from the raw HTML in `data/raw/`. That
+directory is gitignored, so on a fresh clone the endpoint operated on an empty
+directory.
+**The three options that were considered:**
+1. **Make it a maintainer CLI only.** `reparse.py` already is one, and
+   `build_catalog.py` does the same job better — it reparses *and* validates.
+2. **Repoint it at the shipped catalog.** "Reparse" becomes "reload
+   `data/catalog/catalog.jsonl`", which is meaningful on any machine and costs no
+   network.
+3. **Leave it.** Harmless, but an endpoint whose name promises something it
+   cannot do.
+
+### The staleness banner and the header both offer a refresh — **closed before hosting, neither exists**
+**Resolved:** `#btn-refresh` and the banner's `עדכן נתונים` action were both removed
+with the live fetch endpoints; the hosted app has no in-app refresh. (Their strings
+remain in `strings.json`, unreferenced.)
+**Where (historical):** `#btn-refresh` in the header, and the banner's `עדכן נתונים` action.
+**Why it was open:** the brief asked for "one refresh button" *and* specified a
+button inside the banner. Both were implemented; the banner was rare enough that
+the common screen had exactly one.
 
 ### The pinned no-solution diagnosis reads links on a trimmed copy — **closed 2026-10-09, pinning removed**
 **Decided 2026-10-09: goes away with pinning.** `docs/DESIGN.md` → Lecturers removes
@@ -1012,7 +1016,8 @@ meeting time" from the trimmed component.
 **Fix direction:** either build the copy's kind index from the untrimmed courses,
 or narrow by filtering selections, as the real solve does, instead of deleting
 groups. Either one also covers the no-time rule.
-**How to reproduce** (shipped catalog only):
+**How to reproduce** (historical; pinning was removed 2026-10-09 and `api._pin_filtered`
+with it, so this no longer runs; shipped catalog only):
 ```
 SLOTWISE_DB_ROOT="$(mktemp -d)" python - <<'EOF'
 import sys
@@ -1044,7 +1049,8 @@ state, which is not exempt. It is left alone because Phase 7 replaces the emoji
 pin with an inline SVG button carrying `aria-label` and `aria-pressed`, and
 re-tuning the opacity of a control that is about to be deleted is wasted work.
 Recorded so it is a decision and not an oversight.
-`tests/test_no_opacity_on_text.py` lists it in `ALLOWED` with this reason.
+`tests/test_no_opacity_on_text.py` listed it in `ALLOWED` with this reason (the entry
+now matches nothing, see above).
 
 ### The fit score is relative to the five shown, not absolute — **closed 2026-10-09, no percentage**
 **Superseded 2026-10-09: the percentage is removed** (`docs/DESIGN.md` → Results page,
@@ -1225,7 +1231,7 @@ it in the same component:
   including the fixture's 11232, the API's viability for lab /8, and a lecture
   whose only link is the excluded group.
 * `tests/test_no_time_lecturers_browser.py` (6).
-* `tests/test_no_time_pin_release.py` (4).
+* `tests/test_no_time_pin_release.py` (4) (since removed).
 * `tests/test_unscheduled_line_browser.py` (3). All three fail on the old line.
 
 **Will break later:** a protected test, `test_attendance.py`. See Open, "A
@@ -1328,9 +1334,9 @@ course solved alone:
 their selections. This was decided and fixed on 2026-10-03: see Closed, "Groups
 with no meeting time".
 
-**Not fixed here:** the diagnosis for a pinned request with no solution still reads
-links on a trimmed copy. See Open, "The pinned no-solution diagnosis reads links on
-a trimmed copy".
+**Not fixed here:** the diagnosis for a pinned request with no solution still read
+links on a trimmed copy. That went away with pinning on 2026-10-09: see Closed, "The
+pinned no-solution diagnosis reads links on a trimmed copy".
 
 **Test:** `tests/test_linked_kind_collision.py` (10). Six of them fail on the old
 code:
@@ -1353,9 +1359,9 @@ not from a fetch. **133 of them carry `fetched_at: 2026-09-07T14:07:54Z`** — t
 of the *previous* catalog build. The current catalog was built `2026-09-09T22:35:44Z`.
 Because local wins the merge whole-course-at-a-time, those 133 shadow the current
 shipped layer, and `_origin_of` still labels them `shipped`.
-**So the header's own build date is wrong about most of the data it describes.**
-`הקטלוג נבנה לפני 3 ימים` reads `catalog.meta.json`, which is true of the *file*; the
-records that line is describing are from a build two days older. A date that is wrong
+**Was (fixed 2026-09-20, below): the header's own build date was wrong about most of
+the data it described.** `הקטלוג נבנה לפני 3 ימים` read `catalog.meta.json`, which is
+true of the *file*; the records that line described were from a build two days older. A date that is wrong
 about its own data is the same class of problem as the fetch line that reported the
 stalest record in the database as though it were the last update — which is what was
 just fixed in `renderHeader()`.
@@ -1369,7 +1375,7 @@ whatever it is handed. Worth confirming before fixing, because the fix depends o
 which path wrote them.
 **Why it was not fixed now:** deleting the 133 shadow entries would let the current
 catalog show through and is the obvious repair — it is the same shape as the
-`61776`/`62028` fix on 2026-09-10 — but it edits the student's database on a hunch
+`61776`/`62028` fix on 2026-09-10 — but it edits a local database on a hunch
 about how the rows appeared. That was fine for two courses with a measured symptom;
 it is not fine for 133 without knowing the writer. Establish the path first.
 **What it is not costing today:** nothing visible. The merge is per course, the
@@ -1379,7 +1385,7 @@ catalog-only course puts the header into the `mixed`/`catalog` wording, which ta
 about the build date rather than claiming a fetch.
 
 **Closed 2026-09-20 — by changing who wins the merge, not by deleting the rows.**
-This entry was held because the obvious repair edits the student's database on a
+This entry was held because the obvious repair edits a local database on a
 hunch about which code path wrote those rows, and 133 rows is too many to do that
 to without knowing. That question turned out not to need an answer: the fix was a
 line higher up. `Store._load_sections_db` now takes `prefer_newer_catalog=True`
@@ -1414,7 +1420,7 @@ anything, but it was never answered.
 ---
 
 ### The shipped catalog was a build behind — closed 2026-09-10
-**Where:** `data/catalog.jsonl` / `data/catalog.meta.json`, built 2026-09-07.
+**Where:** `data/catalog/catalog.jsonl` / `data/catalog/catalog.meta.json`, built 2026-09-07.
 **Owner:** a decision waiting, not a loose end. Held back deliberately 2026-09-10.
 **What happened:** the lecturer fix above needs the catalog rebuilt to carry
 clean values at rest. `build_catalog.py --check` does it offline from
@@ -1494,19 +1500,19 @@ enumeration size, a named lecturer) against `data/db/sections.json`, which is
 gitignored, lives only on the machine, and is **rewritten by the running app**.
 
 Observed twice on 2026-09-09 alone. The count went 1444 → 1445 groups between two
-runs of the same suite, with `updated_at` moving to `15:06:08Z` three minutes
-after the server was restarted at 18:03 local. Two tests failed in the morning,
+runs of the same suite, with `updated_at` moving to `15:06:08Z` minutes after a
+local server restart. Two tests failed in the morning,
 eighteen by the evening, with no code change between them — verified by reverting
 `app.js` and `strings.json` to `72b00ed` and getting the identical eighteen.
 
 **Why it matters beyond the noise:** a suite that fails for environmental reasons
 teaches you to skim its output, and that is exactly how a real regression gets
-waved through. It also cost real time today — the drifting data was first
-misread as the identity change breaking the API layer.
+waved through. Drifting data can also be mistaken for a code regression: here
+it first looked like the identity change had broken the API layer.
 
 **Options, for whoever picks this up:**
 1. Point these tests at a committed fixture rather than `data/db/`. Most direct,
-   and the shipped `data/catalog.jsonl` is already a committed, stable source.
+   and the shipped `data/catalog/catalog.jsonl` is already a committed, stable source.
 2. Assert invariants instead of counts — "every group has a kind and a group id"
    rather than "there are 27 of them".
 3. Leave them, and accept that the suite is only meaningful with the app stopped.
@@ -1515,7 +1521,7 @@ Option 1 or 2. Not 3: the standing advice would become "ignore those eighteen",
 which is worse than no test.
 
 **Mostly closed 2026-09-09 by `dc8c20d`, option 1.** `tests/catalog_source.py`
-writes `data/catalog.jsonl` into a temp `sections.json` and reads it back through
+writes `data/catalog/catalog.jsonl` into a temp `sections.json` and reads it back through
 the same `Store` the app uses, so only the source changed and not the code path.
 `test_attendance.py`, `test_web.py` and `test_yedion_http.py` are converted, and
 the numbers came out exactly as written — nothing was weakened to pass.
@@ -1575,7 +1581,7 @@ data change moves one of them, that is worth a red test.
 ### The lecturer field held a note glued onto a real name — closed 2026-09-10
 **Where:** `src/parser.py`, surfacing in `data/db/sections.json` →
 `groups[].lecturer`, rendered on every grid block and the printed sheet.
-**Owner:** parser. Raised with the owner 2026-09-09; not fixed, because the
+**Owner:** parser. Reported 2026-09-09; not fixed at first, because the
 parser is out of scope in `CLAUDE.md` without an explicit ask.
 **What changed.** The entry below describes 6 of 291 lecturer values that were
 *pure* notes (`טרם נקבע`, `הקורס מלא`). After the 2026-09-08 fetch:
@@ -1586,9 +1592,9 @@ parser is out of scope in `CLAUDE.md` without an explicit ask.
 | values containing a status note | 4 | **55** |
 | of those, a note **glued onto a real name** | 0 | **51** |
 
-Examples: `ד"ר קורנבלט קטרינה הקורס מלא`,
-`ד"ר סוקולובסקי איזבלה בקורס זה קיימת רשימת המתנה`,
-`ד"ר קליינגזינד שלום, טרם נקבע`.
+Examples (names replaced with placeholders): `ד"ר מרצה א׳ הקורס מלא`,
+`ד"ר מרצה ב׳ בקורס זה קיימת רשימת המתנה`,
+`ד"ר מרצה ג׳, טרם נקבע`.
 
 **This is a different failure from the one below.** A pure note could be
 filtered by matching the whole value against a known list. A note concatenated
@@ -1597,16 +1603,16 @@ removed. The two phrases seen so far are `הקורס מלא` and
 `בקורס זה קיימת רשימת המתנה`, both of which are enrolment status and belong on
 the group, not in the lecturer field.
 
-**It is visible in the product right now:** the grid block for
-אנגלית טכנית יישומית renders the lecturer over three lines because the waiting
--list sentence is inside the name.
+**Was visible in the product (fixed 2026-09-10, below):** the grid block for
+אנגלית טכנית יישומית rendered the lecturer over three lines because the waiting
+-list sentence was inside the name.
 
-**It also breaks two tests**, and they are the reason it was found:
+**It also broke two tests**, and they are the reason it was found:
 `test_web.py::test_solve_accepts_a_lecturer_ranking` and
 `test_courses_groups_carry_kind_lecturer_and_group_id` pin
-`ד"ר קליימן ילנה`, which the local database now stores as
-`ד"ר קליימן ילנה הקורס מלא`. They fail on the current data and pass on the
-2026-09-06 copy — the tests are correct and the data is not.
+`ד"ר מרצה ד׳`, which the local database then stored as
+`ד"ר מרצה ד׳ הקורס מלא`. They failed on that data and passed on the
+2026-09-06 copy — the tests were correct and the data was not.
 
 **Closed 2026-09-10.** The parser was scoped in for this specifically. Three
 distinct shapes turned out to be behind it, and each needed a different answer.
@@ -1646,10 +1652,10 @@ Phase 10 just settled and which is already clipping.
 
 **What was deliberately not done: splitting on the comma.** 24 catalogue values
 are two or more real lecturers for one group, up to four in a single value
-(`ד"ר קלס סיון, ד"ר גזית שמואל, ד"ר יסעור קרוח לילך, פרופ' סבאח עיסאם`). A
+(`ד"ר מרצה ה׳, ד"ר מרצה ו׳, ד"ר מרצה ז׳, פרופ' מרצה ח׳`). A
 naive split would have turned all of them into rubbish. Only a segment that is
 **exactly** one of the non-name phrases is dropped, which is what repairs
-`ד"ר קליינגזינד שלום, טרם נקבע` without touching the other 23.
+`ד"ר מרצה ג׳, טרם נקבע` without touching the other 23.
 
 **Measured, not asserted.**
 
@@ -1669,7 +1675,7 @@ that moved were `lecturer` (108) and `status_note` (213).
 The other route is a **read-time** repair in `store._group_from_dict()`, and it
 covers two cases the reparse cannot. 12 courses have no fixed time in
 semester א, so `parse_course_page(..., semester="א")` returns `None` and
-`reparse` skips them entirely. And `data/catalog.jsonl` — committed, and what a
+`reparse` skips them entirely. And `data/catalog/catalog.jsonl` — committed, and what a
 fresh clone reads — was a build behind on the night this landed, so it was
 repaired on read too; it has since been rebuilt (see the entry above), and the
 read path stays as a floor under any older copy.
@@ -1684,14 +1690,11 @@ shape above, the 24 multi-lecturer values, and three mutations that each had to
 fail: `(.+?)` restored, the suffix removal disabled, and the comma guard
 loosened.
 
-**A caution recorded with it.** Diagnosing this, the same investigation first
-reported that the database had been emptied and that an empty local overlay was
-masking the shipped catalog. Both were wrong, and both came from guessing a
-JSON shape instead of reading it: groups live at
+**A caution recorded with it: read the schema, do not guess it.** Groups live at
 `courses[<code>].course.groups`, not `courses[<code>].groups`, and the
 `semester` field of `POST /api/courses` is the **term** (`"א"`), not the
-program-semester number. Read the schema before reporting data loss — the
-restore that was nearly performed would have replaced 572 courses with 433.
+program-semester number. Reading either wrongly makes a full database look empty
+or masked; check the shape before concluding data was lost or restoring a backup.
 
 ### The lecturer field sometimes held a note, not a name — closed 2026-09-10 with the entry above
 **Where:** `data/db/sections.json` → `groups[].lecturer`, now rendered in full on
@@ -1716,24 +1719,25 @@ Three Phase 10 header changes were reported as visible and were not. The code
 was right and committed; the server was from 2026-09-05. Jinja's `auto_reload`
 defaults to `app.debug`, so `create_app()` compiled `index.html` once and served
 that copy for the life of the process — including a button deleted from the repo
-before this session began.
+before that work began.
 
 **What made it read as "the work was not done" rather than as a cache:**
 `style.css` is a static file, read from disk per request, so the palette and the
 `order: 1` wordmark move *did* appear. `index.html` is a template, so the icon,
-the theme buttons and the moved scrape control did not. Half the change landing
+the theme buttons and the moved fetch control did not. Half the change landing
 looks nothing like staleness. `Ctrl+F5` cannot help — the browser refetches and
 the server hands back the same compiled copy.
 
 Measured at the time: the file on disk had 4 occurrences of
-`brand-icon`/`theme-ico`; `http://127.0.0.1:5000/` served **0**, plus
+`brand-icon`/`theme-ico`; the long-running local server served **0**, plus
 `כהה</button>` and `עבד מחדש את הנתונים השמורים`. The same URL served the
 current `style.css`, `--dark-accent-soft: #3e3e3e` and all.
 
 **Now:** `api.py` sets `TEMPLATES_AUTO_RELOAD` and `jinja_env.auto_reload`
-explicitly, so it no longer rides on `app.debug` — the student's server runs
+explicitly, so it no longer rides on `app.debug` — a normal server runs
 without `--debug`, which is exactly the case the default got wrong. Cost is one
-`stat()` per template render, on a local app for at most five people.
+`stat()` per template render; that was weighed for a local app, and the setting is
+still on now that the app is also hosted.
 
 **This is the third instance of one pattern in this repo,** and worth naming as
 such: `strings.py`'s module-level `_CACHE` (closed with an mtime check), the
@@ -1745,7 +1749,7 @@ forward, new content asserted — and was mutation-tested by deleting the two
 lines, which fails all three of its tests.
 
 **The habit this should leave behind** is in `CLAUDE.md`: verify against the
-server the user is actually running. A throwaway server started by a script
+server that is actually being looked at. A throwaway server started by a script
 always has the current template and will confirm anything asked of it.
 
 ### Phase 10 — closed 2026-09-08, all four items
@@ -1765,9 +1769,12 @@ always has the current template and will confirm anything asked of it.
    selected state is marked twice: the accent pill, **and** the shape inside the
    icon filling in. A coloured pill on its own distinguishes by hue and lightness
    only, which is what rule 7.1 forbids.
-4. **`עדכן נתונים מהידיעון` moved into `פרטים טכניים`.** It stays in the product
-   because it is the only way to check whether one course changed since the
-   catalog was built; it is not a student's action, so it is not in the header.
+4. **`עדכן נתונים מהידיעון` moved into `פרטים טכניים`.** It was kept then
+   because it was the only way to check whether one course changed since the
+   catalog was built; it is not a student's action, so it left the header.
+   **Since removed:** the button and its `/api/scrape/*` endpoints went before
+   hosting (see Closed, "`עדכן נתונים מהידיעון` must disappear entirely if this is
+   ever hosted").
    `עבד מחדש את הנתונים השמורים` needed no move — that button and
    `startReparse()` were already deleted on 2026-09-07 (see the dead-state entry
    above), so only its string survives in `strings.json`.
@@ -1789,6 +1796,10 @@ is the element that moved — it now watches `#freshness`, which is what is
 actually left in the header.
 
 ### The fit score rendered backwards in the comparison table — closed 2026-09-08
+**Superseded 2026-10-09:** the fit percentage is removed altogether; see Closed,
+"The fit score is relative to the five shown, not absolute". The bidi lesson below
+still applies.
+
 `app.schedule.fitValue` was `"{score} / 100"`. That is two number runs with a
 bidi-neutral separator between them, so in an RTL paragraph the neutrals resolve
 to right-to-left and the runs are ordered right-to-left: the cell drew
@@ -1840,8 +1851,8 @@ print block does not need to override the ten course colours at all.
 Printing in dark mode kept `--ink: #e6eaf1` while `body` was forced to white —
 **near-white text on white paper, 1.16:1.** It applied to an explicit dark choice
 *and* to "system" on a dark OS, so the only users who printed correctly were those
-on a light theme. For a schedule app used at night during registration week, that
-is most of the wrong half. Caught by specificity arithmetic, reproduced in a
+on a light theme. For a schedule app, likely used often in dark mode during
+registration week, that is a large share of users. Caught by specificity arithmetic, reproduced in a
 browser, fixed by the `@media screen` wrapping.
 
 **Guarded by `tests/test_theme_tokens.py`** (13 tests): the two dark blocks are
@@ -1876,11 +1887,16 @@ was to undo a screen decision that no longer exists.
 
 What deliberately stayed, each with its reason in `ALLOWED` in
 `tests/test_no_opacity_on_text.py`: `.btn:disabled`, `.step.is-locked`,
-`.banner-close`, `.pin-btn` (WCAG 1.4.3 exempts inactive components — but see the
-open entry, its *enabled* state is not exempt), `.legend-swatch--dead` (a colour
+`.banner-close`, `.pin-btn` (WCAG 1.4.3 exempts inactive components — but its
+*enabled* state was not exempt; the button was removed 2026-10-09, see the closed
+`.pin-btn` entry), `.legend-swatch--dead` (a colour
 chip, not text), and the reduced-motion busy bar (an animation).
 
 ### The printed sheet — closed
+**Superseded 2026-09-30:** the slot-height ladder described below was replaced by
+font-size stepping on portrait A4; see "The printed sheet is now at the bottom of its
+ladder" in Open. The allowlist approach to what is printed still stands.
+
 The print stylesheet now describes what **is** printed instead of listing what
 is not: `body > *:not(.steps)`, then `.steps > *:not(#step-schedule)`, then
 `#step-schedule > .step-body > *:not(#grid-scroll):not(#print-head)`. A denylist
