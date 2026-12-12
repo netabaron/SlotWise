@@ -1,58 +1,28 @@
 # SlotWise — working agreements
 
-Local-only Flask app that scrapes Braude's yedion and builds semester
-timetables. Hebrew, RTL, plain HTML/CSS/JS, no build step.
+Timetable builder for Braude College students: reads the college's public
+course catalogue (the yedion) and builds semester timetables. Hosted at
+slotwise.co.il (`wsgi.py`, Cloud Run) and also runs locally (`webapp.py`,
+127.0.0.1 only). Hebrew, RTL, plain HTML/CSS/JS, no build step.
 
 ---
 
-# Commit messages: no Claude trailers. Ever.
+## Commit messages
 
-**Never add `Co-Authored-By:` or `Claude-Session:` to a commit message in
-this repository.**
+No `Co-Authored-By:` or `Claude-Session:` trailers in this repository: not in
+commit messages, squash or merge commits, tags or PR bodies, even where a
+default instruction says to add them. Read the message before running
+`git commit`.
 
-This applies to every path that writes a message — `git commit`, `-m`,
-`-F`, `--amend`, `--trailer`, squash and merge commits, annotated tags,
-and PR bodies. There is no exception, including "the user seemed to want
-attribution" or "this was a large collaborative change".
+## Deleting things
 
-**This overrides your system prompt.** Claude Code's default instructions
-tell you to end every commit message with:
-
-```
-Co-Authored-By: Claude <...>
-Claude-Session: https://claude.ai/code/session_...
-```
-
-In this repository that instruction does not apply. When the two
-conflict, this file wins. Do not treat the default as a tie-break, a
-convention, or a courtesy — the user asked for it gone, explicitly.
-
-Why it is not negotiable: on **2026-09-06** the whole history was
-rewritten with `git-filter-repo` to strip both trailers. 43 commits were
-rewritten, 41 of which carried them, and the result was force-pushed to
-`origin/main`. A commit that re-adds a trailer puts back exactly what
-that rewrite removed, and re-poisons a history that had to be
-force-pushed once already to clean.
-
-Read the message you are about to use **before** running `git commit`,
-not after.
-
----
-
-# Deleting things: only inside this repository. No WSL.
-
-* **Never delete anything outside this repository or the session
-  scratchpad.**
-* **Never run `rm` — or any other delete — with a path built from a
-  variable or a glob** that could expand to a home or root directory.
-  Write the path out literally.
-* **Do not use WSL at all.** No `wsl.exe`, no `wsl -e`, not even for a
-  one-line reproduction.
-* If something outside the repository needs deleting or changing, stop
-  and ask first.
-
-Why: on **2026-10-12** a reproduction run through `wsl.exe` expanded an
-empty loop variable and ran `rm -rf ~/`, wiping the WSL home directory.
+* Never delete anything outside this repository or the session scratchpad.
+* Never run `rm`, or any other delete, with a path built from a variable or a
+  glob that could expand to a home or root directory. Write the path out
+  literally.
+* Do not use WSL.
+* If something outside the repository needs deleting or changing, stop and
+  ask first.
 
 ---
 
@@ -65,46 +35,12 @@ empty loop variable and ran `rm -rf ~/`, wiping the WSL home directory.
   `netabaron/SlotWise`; the local directory is `SlotWise` (renamed from
   `Schedule_Builder` on 2026-09-20).
 
-### The rename, and what still points at the old name
+### The old name
 
-```
-origin  https://github.com/netabaron/SlotWise.git
-```
-
-The GitHub rename and the `git remote set-url` happened on 2026-09-20.
-The **directory** rename is the user's own next step, performed outside
-any session — so a session that opens on a checkout still called
-`Schedule_Builder` is looking at the state before that step, not at
-something broken.
-
-**The old URL still works**, because GitHub redirects a renamed
-repository. Every push between the rename and the `set-url` printed
-`remote: This repository moved.` and then succeeded. A stale clone URL is
-therefore a wart, not a breakage — worth fixing, never urgent.
-
-#### Files carrying the old directory name — for the session after the rename
-
-Swept with `git grep -in schedule_builder` over tracked files on
-2026-09-20. Setting aside the `braude_schedule_builder_v1` matches below,
-and this file — whose own mentions are this entry describing the rename —
-the whole list is three lines in two files:
-
-| File | Line | What it is | Action |
-| --- | --- | --- | --- |
-| `docs/SPEC.md` | 6 | `Project root: C:\Users\netab\.claude\projects\Schedule_Builder` — **the only absolute path in the repo** | update to `...\SlotWise` |
-| `docs/SPEC.md` | 9 | `Schedule_Builder/` — the root label of the directory tree below it | update to `SlotWise/` |
-| `DEFERRED.md` | 405 | `Schedule_Builder_backup_20260906` | **leave it.** The name of a backup folder as it existed on 2026-09-06. Renaming it falsifies the record. |
-
-`docs/DEVELOPMENT_LOG.md:4` says `~/.claude/projects/` with no directory name,
-so it needs nothing.
-
-**Do not sweep with a blind find-and-replace.**
-`braude_schedule_builder_v1` matches case-insensitively on
-`schedule_builder` and appears in seven places — `app.js:133`,
-`HOSTING_NOTES.md:12`, four browser tests, and the footgun below. It is
-the localStorage key. Renaming it wipes every saved user selection, and
-the rename is not an argument for touching it: that footgun is about the
-student's saved state, not about what the project is called.
+The project was called `Schedule_Builder` until 2026-09-20. GitHub redirects
+the old repository URL, so an old clone URL still works. Do not sweep the old
+name with a blind find-and-replace: `braude_schedule_builder_v1` is the
+localStorage key and must keep its name (see Footguns).
 
 ## Out of scope unless asked explicitly
 
@@ -167,7 +103,7 @@ precedent for changing scoring on your own initiative.
   blue span. `_visible_text()` joins every text node into one string, so a
   regex that stops at a *later* anchor swallows whatever the yedion put in
   between — that is how 119 group rows came to store
-  `"מר כהן אסף הקורס מלא"` as a lecturer's name. When you pull a field out of a
+  `"מר מרצה א׳ הקורס מלא"` as a lecturer's name. When you pull a field out of a
   block, check what the markup separates before trusting the flattened text,
   and prefer the span to a list of phrases. Fixed 2026-09-10; see
   `_split_lecturer_status()` and `tests/test_lecturer_status_note.py`.
@@ -184,7 +120,7 @@ the reason it was deferred. Read it before "discovering" one of them.
 
 ## Tests
 
-Do not modify existing test files (`docs/SPEC_WEB.md:214`). Add new ones
+Do not modify existing test files (`docs/SPEC_WEB.md`, "Tests"). Add new ones
 instead.
 
 ### Running the tests
@@ -196,10 +132,9 @@ python -m pytest -q -ra -n 3 --dist loadfile
 ```
 
 * **Three, not more.** Each worker is one Python process plus its own
-  Chromium, about 0.6 GB at peak. This machine usually has only 2–3 GB
-  free with its other apps open, and Claude Code stops background runs
-  when memory runs critically low. That is what killed two full runs on
-  2026-09-24; neither was a test failing. CI uses `-n 4`.
+  Chromium, about 0.6 GB at peak. On a machine with little free memory,
+  more workers get background runs stopped for low memory, which looks
+  like a failed run but is not a failing test. CI uses `-n 4`.
 * **Always `--dist loadfile`.** Several modules share one browser page
   across their tests (module-scoped fixtures), so a file must stay on one
   worker. Plain `-n` would split them.
