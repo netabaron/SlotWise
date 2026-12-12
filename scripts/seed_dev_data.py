@@ -142,7 +142,7 @@ def seed_db(*, force: bool, semester: str = DEFAULT_SEMESTER) -> None:
 #: ‏CURRICULUM_SEMESTER="5", ו-``test_bootstrap_carries_the_profile_defaults``
 #: פותח בעוגן מפורש: ‏``assert (want_semester, want_term) == (CURRICULUM_SEMESTER, TERM)``.
 #:
-#: ‏כלומר הבדיקה מקבעת את הפרופיל **האישי של המתחזק/ת** — שנה ג', סמסטר 5.
+#: ‏כלומר הבדיקה מקבעת פרופיל עוגן קבוע — שנה ג', סמסטר 5.
 #: ‏``data/profile.example.json`` הוא שנה א', סמסטר 1, ובצדק: הוא הדוגמה
 #: שסטודנט/ית חדש/ה מעתיק/ה. לכן העתקה פשוטה של הדוגמה מפילה את הבדיקה,
 #: וזה נכון לכל שכפול נקי שעקב אחרי ההוראה שב-.gitignore — לא רק כאן.
