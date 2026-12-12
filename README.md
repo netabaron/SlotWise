@@ -17,9 +17,10 @@ flowchart LR
     F["Solve<br/>enumerate · score · rank"]
     G["Browser UI<br/>slotwise.co.il or 127.0.0.1"]
     H["Change report<br/>lecturer / time / group moved"]
+    N["Nightly build<br/>GitHub Actions"]
 
     A -->|one GET per course code| B --> C --> D --> E --> F --> G
-    G -.->|refresh| B
+    N -.->|rebuilds data/catalog/| B
     E -.->|diff vs. stored| H
 ```
 
@@ -54,8 +55,8 @@ watching, so a lecturer or time that changes after you registered is noticed.
 
 A catalog of every course the college opens this year ships in the repo, so a
 fresh clone has data on the first run. All eight Braude degree programs are
-listed, and seven also ship a parsed curriculum, so the course list for a given
-semester comes pre-filled rather than typed.
+listed, each with a parsed curriculum, so the course list for a given semester
+comes pre-filled rather than typed.
 
 `data/catalog/` is rebuilt nightly by a GitHub Actions workflow and committed,
 and the app serves it directly. The hosted site serves the catalog its image was
@@ -168,8 +169,8 @@ documented in **[docs/CLI.md](docs/CLI.md)**. Hosting is documented in
   and the answer goes back to your browser.
 - **A per-IP rate limit** on `/api/*` stops one client from flooding the
   server. It keeps a usage counter per IP address in server memory only, never
-  on disk. Like any web server, requests — including the IP address — appear in
-  the hosting provider's request logs.
+  on disk. The app's own logs do not record IP addresses, and Cloud Run's
+  request log, which would, is excluded from storage (see DEPLOY.md, "Logs: what they hold").
 - **Hosted on Google Cloud Run, region `europe-west1`** (Belgium).
 
 ### Running it locally
@@ -204,9 +205,11 @@ src/web/                the JSON API and the interface (plain HTML/CSS/JS)
 build_catalog.py        builds data/catalog/ from the yedion
 refresh.py              the scheduled refresh job; reparse.py re-parses saved HTML offline
 data/catalog/           the shipped catalog, so a fresh clone has data
-scripts/                verify_catalog.py, seed_dev_data.py, update_test_fixture.py
+scripts/                verify_catalog.py, seed_dev_data.py, update_test_fixture.py,
+                        check_curricula.py, check_syllabi.py, solver_sweep.py
 scripts/loadtest/       the Locust load test and its pass/fail thresholds
 .github/workflows/      ci.yml (every push), build-catalog.yml (nightly),
+                        check-curricula.yml (weekly), check-syllabi.yml and
                         loadtest.yml (manual only)
 docs/                   CLI reference, the verified yedion protocol, the specs,
                         the design, the development log
@@ -235,6 +238,14 @@ Keep `--dist loadfile`: several modules share one browser page across their
 tests, so each file has to stay on one worker. Without `-n` the suite runs
 serially, which works but is much slower.
 
+## How it was built
+
+SlotWise was built with [Claude Code](https://claude.com/claude-code) as the
+main coding tool. The scope, the product and design decisions, and the checking
+of results against the real yedion data are the maintainer's. `docs/` keeps the
+record of those decisions and why they were made: start with
+[the development log](docs/DEVELOPMENT_LOG.md) and [the design](docs/DESIGN.md).
+
 ## Roadmap
 
 Done:
@@ -242,12 +253,12 @@ Done:
 - Hosted at [slotwise.co.il](https://slotwise.co.il) — Cloud Run and gunicorn,
   with a per-IP rate limit and a load test
 - A nightly catalog build, committed by GitHub Actions
+- A parsed curriculum for all eight degree programs
 
 Next:
 
 - **Export to `.ics` calendar** — drop the finished timetable straight into
   Google Calendar
 - Exam dates in the model, so timetables can be scored on exam spacing too
-- A parsed curriculum for the one remaining degree program
 - Semester ב timetabling: the groups are already published, but the yedion
   carries no times for them yet
