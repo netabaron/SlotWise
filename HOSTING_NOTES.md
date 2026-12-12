@@ -1,5 +1,8 @@
 # Hosting notes — what to keep cheap
 
+> Historical planning note (2026-09), written before hosting. Hosting is done;
+> for the current setup see `DEPLOY.md`.
+
 Not a plan, not scheduled. Written 2026-09-07 so phases 6–9 don't quietly
 make hosting expensive. Every claim below is from the code.
 
@@ -37,7 +40,7 @@ the globals.
 A server rebuilding a catalog on a cron *is* the maintainer command with
 a different trigger. Reused as-is:
 
-* the paced fetch loop (1 request / 9 s, under the measured ~400/hour)
+* the paced fetch loop (one request every 9 seconds)
 * the throttle guard and the circuit breaker
 * **all six validation gates**, including the non-regression check
 * the `catalog.jsonl` + `catalog.meta.json` format — it becomes what the
@@ -48,8 +51,9 @@ Thrown away: **the destination and the trigger only** — `git commit`
 becomes "write to the server's data dir", and "I run it" becomes cron.
 
 It also removes the thing that *cannot* be hosted: per-user scraping.
-Fifty students each fetching 571 pages is fifty times over a limit we
-already measured being hit at ~400/hour.
+Fifty students each fetching 571 pages would put fifty times the load of
+one build on the college's site; one shared nightly build keeps it to a
+single, paced, off-peak pass.
 
 **So: do the catalog work. It is the first half of the hosting work.**
 
@@ -82,7 +86,7 @@ for *whether a login form appeared* on the browser fallback.
 
 Decision unchanged, and now on evidence: if the anonymous endpoint stays
 sufficient, hosting has **no credential problem**. Keeping the
-Playwright/Citrix fallback server-side would reintroduce one, and it
+Playwright browser fallback server-side would reintroduce one, and it
 cannot run per-request.
 
 **Selections — keep them in the browser.** They already are. Server-side
