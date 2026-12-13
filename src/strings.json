@@ -207,13 +207,13 @@
   },
   "app": {
     "footer": {
-      "local": "SlotWise · שרת מקומי על 127.0.0.1 בלבד · הנתונים נשמרים במחשב הזה ואינם נשלחים לשום מקום.",
+      "local": "SlotWise · שרת מקומי על 127.0.0.1 בלבד · הנתונים נשמרים במחשב הזה; קורס שבחרת ואין לו נתונים עדכניים נשלף מהידיעון לפי הקוד שלו.",
       "hosted": {
         "brand": "SlotWise",
         "builtBy": "Built by {author}",
         "author": "Neta Baron",
         "authorUrl": "https://www.linkedin.com/in/neta-baron",
-        "privacy": "Your data stays in your browser",
+        "privacy": "Saved locally · Server scheduling",
         "report": "Report an issue",
         "reportUrl": "https://forms.gle/vbfne2rP9eSFuw179"
       }

@@ -32,7 +32,7 @@ STRINGS = json.loads((ROOT / "src" / "strings.json").read_text(encoding="utf-8")
 FOOTER = STRINGS["app"]["footer"]
 
 HOSTED_TEXT = (
-    "SlotWise · Built by Neta Baron · Your data stays in your browser · Report an issue"
+    "SlotWise · Built by Neta Baron · Saved locally · Server scheduling · Report an issue"
 )
 LINKEDIN = "https://www.linkedin.com/in/neta-baron"
 REPORT = "https://forms.gle/vbfne2rP9eSFuw179"
