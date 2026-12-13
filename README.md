@@ -164,13 +164,16 @@ documented in **[docs/CLI.md](docs/CLI.md)**. Hosting is documented in
 - **No accounts, no password.** There is no sign-up and no login field anywhere,
   and the site never contacts the yedion on your behalf: it serves a catalog
   that was built ahead of time.
-- **Your selections stay in your browser**, in `localStorage`. The server keeps
-  no record of them; each request carries what it needs to compute a timetable,
-  and the answer goes back to your browser.
+- **Your preferences are saved in your browser**, in `localStorage`. To build a
+  timetable, the browser sends your selected courses and scheduling preferences
+  to the server, which computes the timetables and sends them back.
 - **A per-IP rate limit** on `/api/*` stops one client from flooding the
-  server. It keeps a usage counter per IP address in server memory only, never
-  on disk. The app's own logs do not record IP addresses, and Cloud Run's
-  request log, which would, is excluded from storage (see DEPLOY.md, "Logs: what they hold").
+  server. Its usage counters live in each server worker's memory; the app does
+  not write them to disk. The app's access-log line records method, path,
+  status, size and duration, not the client's IP address (`gunicorn.conf.py`).
+  Cloud Run's own platform request logs are outside the app's control; what
+  they hold and keep depends on the hosting configuration (see DEPLOY.md,
+  "Logs: what they hold").
 - **Hosted on Google Cloud Run, region `europe-west1`** (Belgium).
 
 ### Running it locally
