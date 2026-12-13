@@ -3443,6 +3443,8 @@ html.has-modal { overflow: hidden; }
    ‏אחרי גוש ההדפסה הראשי ולא לידו: test_theme_tokens קורא את ‎@media print‎
    ‏הראשון בגיליון כגוש ההדפסה. */
 @media print { .notice-dialog { display: none !important; } }
+/* ‏תווית השעה על הנייר: מעל תא הרבע הבא, כמו ‎.sheet .tl.hour‎ (פרק 24). */
+@media print { #schedule-grid .tl.hour { z-index: 3; } }
 /* ‏קישור שאי אפשר ללחוץ עליו בנייר — רק מסך. */
 @media print { .course-syllabus { display: none !important; } }
 
@@ -3865,6 +3867,13 @@ html.has-sheet { overflow: hidden; }
   z-index: 3;
   overflow: visible;
 }
+
+/* ‏אותה גלישה בגיליון ה-A4 ועל הנייר (17px למשבצת): התאים שם סטטיים, אבל
+   ‏z-index חל על פריט grid גם בלי position. כל תאי העמודה ב-2 (‎.tl‎), והתווית
+   ‏ב-3 — מעל תא הרבע הבא, שבא אחריה ב-DOM. בלי position: הנייר נשאר סטטי
+   (‏test_hour_labels_browser) ופריסת העמוד אינה זזה. עד 2026-12-13 "12:00"
+   נחתך בחציו ב-PDF (‏test_print_hour_labels_browser). */
+.sheet .tl.hour { z-index: 3; }
 
 /* ‏גיליון ה-A4: אותה פריסה שגוש ההדפסה נותן לדף — רוחב 210mm, ריפוד 8mm,
    שורת כותרת אחת. בהתאמה הוא קיים רק למדידה (גודל ההדפסה): מוסתר ב-
