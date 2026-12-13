@@ -730,6 +730,12 @@
            ותאריך אינו אומר איזו מערכת הוא ומתי נבנתה. -->
       <p class="print-head" id="print-head"></p>
 
+      <!-- ‏סמסטר שלפחות ממחצית הקבוצות שלו יש מועד, ומערכת שלרכיב בה אין מועד:
+           המערכת שמתחת חלקית, והשורה הזו אומרת את זה — מעל הרשת, וגם על הנייר.
+           אילו רכיבים — בשורת "ללא מועד קבוע" שמתחת למקרא (‏app.js,
+           ‏partialTimes; ‏F02, ‏2026-12-13). -->
+      <p class="partial-times" id="schedule-partial-times" role="status" hidden></p>
+
       <div class="grid-scroll" id="grid-scroll" tabindex="0" role="group" aria-label="{{ S.ui.schedule.gridLabel }}">
         <div class="grid" id="schedule-grid"></div>
       </div>
@@ -836,11 +842,15 @@
     <button type="button" class="btn btn-ghost btn-sm" id="sheet-close">{{ S.app.sheet.close }}</button>
   </div>
   <div class="sheet-scroll" id="sheet-scroll" tabindex="0" role="group" aria-label="{{ S.ui.schedule.gridLabel }}">
+    <!-- ‏#sheet-fit-partial, ‏#sheet-partial: האזהרה "המערכת חלקית" של הדף
+         (‏#schedule-partial-times), אחת לכל תצוגה — בכל רגע רק אחת מהן נראית. -->
     <div class="sheet-fit" id="sheet-fit">
+      <p class="partial-times sheet-partial" id="sheet-fit-partial" hidden></p>
       <div class="grid" id="sheet-fit-grid"></div>
     </div>
     <div class="sheet" id="sheet">
       <p class="sheet-head" id="sheet-head"></p>
+      <p class="partial-times sheet-partial" id="sheet-partial" hidden></p>
       <div class="sheet-grid-box">
         <div class="grid" id="sheet-grid"></div>
       </div>

@@ -2664,9 +2664,12 @@ html.has-modal { overflow: hidden; }
   body > *:not(.steps) { display: none !important; }
   .steps > *:not(#step-schedule) { display: none !important; }
   #step-schedule > .step-head { display: none !important; }
-  #step-schedule > .step-body > *:not(#grid-scroll):not(#print-head) {
+  /* ‏#schedule-partial-times: "המערכת חלקית" (‏F02) — הנייר בלעדיה נראה כמו
+     מערכת שלמה. כשהיא ‎[hidden]‎ היא נשארת מוסתרת גם כאן. */
+  #step-schedule > .step-body > *:not(#grid-scroll):not(#print-head):not(#schedule-partial-times) {
     display: none !important;
   }
+  #schedule-partial-times { margin: 0 0 6px; font-size: 11.5px; }
 
   /* שורת הכותרת: שם המערכת ותאריך, שורה אחת.
      ‏#id ולא .class: כלל ההסתרה למסך יושב בהמשך הקובץ, ובמפורש שווה לו
@@ -2962,6 +2965,15 @@ html.has-modal { overflow: hidden; }
    ‏--warn-ink, כמו מצב הקבוצה בשלב המרצים (.group-status): זו אותה עובדה. */
 .fit-full {
   margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--warn-ink);
+}
+
+/* ---- סמסטר שרק מעט מהמועדים שלו פורסמו: המערכת חלקית (‏F02, ‏2026-12-13) ----
+   ‏אותם טוקנים כמו ‎.fit-full‎: עובדה שכדאי לדעת לפני שקוראים את הרשת. */
+.partial-times {
+  margin: 0 0 10px;
   font-size: 13px;
   line-height: 1.5;
   color: var(--warn-ink);
@@ -3903,6 +3915,11 @@ html.has-sheet { overflow: hidden; }
 .sheet.is-fitted { min-block-size: 297mm; }
 
 .sheet-head { margin: 0 0 6px; font-size: 12px; font-weight: 700; color: var(--ink); }
+
+/* ‏"המערכת חלקית" בשכבה: כמו בגיליון המודפס מעל הרשת; בהתאמה — עם ריפוד,
+   כי ‎.sheet-fit‎ עצמו בלי שוליים. */
+.sheet .sheet-partial { margin: 0 0 6px; font-size: 11.5px; }
+.sheet-fit .sheet-partial { margin: 0; padding: 6px clamp(12px, 3vw, 28px); }
 
 .sheet-grid-box { border: 1px solid var(--line-strong); }
 

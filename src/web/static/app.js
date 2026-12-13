@@ -2360,9 +2360,44 @@
    * אינו "מועדים שלא פורסמו" — הוא לא נפתח, וזה נאמר במקום אחר.
    */
   function termTimesMissing(term) {
-    var byTerm = runtime.bootstrap && runtime.bootstrap.timed_by_term;
-    var rec = byTerm && txt(term) ? byTerm[txt(term)] : null;
+    var rec = termTiming(term);
     return !!rec && num(rec.groups, 0) > 0 && num(rec.timed, 0) === 0;
+  }
+
+  function termTiming(term) {
+    var byTerm = runtime.bootstrap && runtime.bootstrap.timed_by_term;
+    return byTerm && txt(term) ? byTerm[txt(term)] || null : null;
+  }
+
+  /**
+   * ‏הסמסטר נפתח, ולפחות לקבוצה אחת שלו יש מועד — אבל לפחות ממחצית הקבוצות.
+   * ‏termTimesMissing דורש אפס, ולכן בסמסטר כזה הוא שותק, ובחירה מעורבת הציגה
+   * ‏חלק מהשבוע בלי לומר זאת (‏F02, ‏2026-12-13).
+   * ‏הנתונים אינם אומרים *למה* לקבוצה אין מועד — פרויקט, למשל, אין לו מועד קבוע
+   * ‏מלכתחילה — ולכן הנוסח מתאר רק מה מופיע בידיעון, ולא מה עוד יפורסם.
+   * ‏הסף הוא ערך לוגי ולא נוסח, ולכן הוא כאן ולא ב-strings.json. 50% נבחר באישור;
+   * ‏בדיוק מחצית אינו דליל.
+   */
+  var SPARSE_SHARE = 0.5;
+
+  function termTimesSparse(term) {
+    var rec = termTiming(term);
+    if (!rec) return false;
+    var groups = num(rec.groups, 0);
+    var timed = num(rec.timed, 0);
+    return groups > 0 && timed > 0 && timed < groups * SPARSE_SHARE;
+  }
+
+  /**
+   * ‏בסמסטר דליל, המערכת שמוצגת חלקית: לרכיב אחד לפחות שבה (הרצאה, תרגול,
+   * ‏פרויקט...) אין מועד, ולכן אין לו בלוק. ‏unscheduled הוא unscheduledCourses()
+   * ‏של המערכת הזו — מה שנבחר בפועל, ולא כל הקבוצות: רכיב שיש לו חלופה עם מועד
+   * ‏משובץ בה, ואינו חסר. אותה רשימה ממלאת את שורת "ללא מועד קבוע", ולכן
+   * ‏האזהרה מופיעה רק כשהפירוט מופיע לצידה. בחירה שכולה בלי מועד אינה מגיעה
+   * ‏לכאן — אין לה מערכת (noTimesCase). בסמסטר שאינו דליל — כמו קודם: רק השורה.
+   */
+  function partialTimes(unscheduled) {
+    return unscheduled.length > 0 && termTimesSparse(state.term);
   }
 
   /**
@@ -2400,7 +2435,8 @@
     termOptions().forEach(function (opt) {
       if (opt.value === txt(state.term)) label = opt.label;
     });
-    return Tf("app.noTimes.bodyTerm", { term: label || txt(state.term) });
+    var key = which === "partial" ? "app.noTimes.bodyTermPartial" : "app.noTimes.bodyTerm";
+    return Tf(key, { term: label || txt(state.term) });
   }
 
   /** ‏סמסטרים שהחלון כבר הוצג עליהם בסשן הזה. ‏sessionStorage, ואם אין — זיכרון. */
@@ -2430,21 +2466,26 @@
   }
 
   /**
-   * ‏החלון נפתח ברגע שנבחר סמסטר בלי מועדים — פעם אחת לסמסטר בכל סשן — ונסגר
-   * מעצמו אם הסמסטר הוחלף בינתיים. נקרא בסוף כל render().
+   * ‏החלון נפתח ברגע שנבחר סמסטר בלי מועדים, או סמסטר שרק מעט מהמועדים שלו
+   * ‏פורסמו (termTimesSparse) — פעם אחת לסמסטר בכל סשן — ונסגר מעצמו אם הסמסטר
+   * ‏הוחלף בינתיים. נקרא בסוף כל render().
    */
   function syncNoTimesDialog() {
     var dlg = ui.noTimesDialog;
     if (!dlg || typeof dlg.showModal !== "function") return;
     var term = txt(state.term);
-    var missing = termTimesMissing(term);
+    var which = termTimesMissing(term) ? "term" : termTimesSparse(term) ? "partial" : "";
     if (dlg.open) {
-      if (!missing || dlg.getAttribute("data-term") !== term) dlg.close();
+      if (!which || dlg.getAttribute("data-term") !== term) dlg.close();
       return;
     }
-    if (!missing || noTimesWasShown(term)) return;
+    if (!which || noTimesWasShown(term)) return;
     markNoTimesShown(term);
-    setText(ui.noTimesBody, noTimesBody("term"));
+    setText(
+      ui.noTimesTitle,
+      T(which === "partial" ? "app.noTimes.titlePartial" : "app.noTimes.title")
+    );
+    setText(ui.noTimesBody, noTimesBody(which));
     dlg.setAttribute("data-term", term);
     runtime.noTimesReturn = document.activeElement;
     // ‏הדף שמאחור אינו נגלל כל עוד החלון פתוח (style.css, ‏html.has-modal).
@@ -3682,6 +3723,8 @@
     ui.sheetScroll = byId("sheet-scroll");
     ui.sheet = byId("sheet");
     ui.sheetHead = byId("sheet-head");
+    ui.sheetPartial = byId("sheet-partial");
+    ui.sheetFitPartial = byId("sheet-fit-partial");
     ui.sheetGrid = byId("sheet-grid");
     ui.sheetZoom = byId("sheet-zoom");
     ui.sheetFit = byId("sheet-fit");
@@ -3690,6 +3733,7 @@
     ui.summary = byId("schedule-summary");
     ui.legend = byId("schedule-legend");
     ui.unscheduled = byId("schedule-unscheduled");
+    ui.partialTimes = byId("schedule-partial-times");
     ui.gridScroll = byId("grid-scroll");
     ui.grid = byId("schedule-grid");
     ui.dayList = byId("schedule-days");
@@ -3699,6 +3743,7 @@
     ui.noTimesEmpty = byId("schedule-no-times");
     ui.noTimesEmptySub = byId("schedule-no-times-sub");
     ui.noTimesDialog = byId("no-times-dialog");
+    ui.noTimesTitle = byId("no-times-title");
     ui.noTimesBody = byId("no-times-body");
     ui.noTimesOk = byId("no-times-ok");
     ui.placeholder = byId("schedule-placeholder");
@@ -8712,6 +8757,14 @@
         });
       });
     }
+    // ‏סמסטר דליל ומערכת שחלק מרכיביה בלי מועד: שורה אחת מעל הרשת שאומרת
+    // ‏שהיא חלקית. היא מצטרפת לשורת "ללא מועד קבוע" ואינה מחליפה אותה — שם
+    // ‏נאמר אילו רכיבים, כמה נ"ז ואיזו קבוצה מלאה.
+    var partial = partialTimes(unscheduled);
+    if (ui.partialTimes) {
+      setText(ui.partialTimes, partial ? T("app.noTimes.partialSchedule") : "");
+      setHidden(ui.partialTimes, !partial);
+    }
     if (ui.unscheduled) {
       renderUnscheduled(ui.unscheduled, unscheduled);
       setHidden(ui.unscheduled, !unscheduled.length);
@@ -10987,6 +11040,14 @@
     if (!sch) return closeSheet();
     setText(ui.sheetTitle, Tf("app.sheet.title", { n: num(state.activeSchedule, 0) + 1 }));
     setText(ui.sheetHead, ui.printHead ? ui.printHead.textContent : "");
+    // ‏המערכת חלקית (partialTimes): השכבה אומרת זאת כמו הדף, בשתי התצוגות שלה.
+    // ‏לפני המדידה — השורה היא חלק מהגובה שנכנס לחלון ולעמוד.
+    var partial = ui.partialTimes && !ui.partialTimes.hidden ? ui.partialTimes.textContent : "";
+    [ui.sheetPartial, ui.sheetFitPartial].forEach(function (line) {
+      if (!line) return;
+      setText(line, partial);
+      setHidden(line, !partial);
+    });
     var soft = softConflictInfo(sch);
     // ‏הגיליון נמדד גם כשהוא מוסתר (visibility, לא display) — זה גודל ההדפסה.
     setClass(ui.sheet, "is-fitted", false);
