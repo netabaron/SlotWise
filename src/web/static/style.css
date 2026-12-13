@@ -2395,6 +2395,17 @@ details[open] > .advanced-summary > .advanced-values { display: none; }
 
 .tl.hour { border-block-start: 1px solid var(--line-strong); color: var(--ink); font-weight: 600; }
 
+/* ‏תווית השעה (13px, שורה של 19.5px) גבוהה ממשבצת של רבע שעה כשהשעה נמוכה
+   מ-78px, וגולשת אל תא הרבע הבא. התאים שמתחתיה ריקים, ולכן היא נצבעת מעליהם —
+   בכל צעד התאמה ובכל רוחב — במקום להיחתך ברקע האטום של התא הבא, שבא אחריה
+   ב-DOM באותו z-index. שורת הימים הדביקה נשארת מעליה כשהרשת נגללת
+   (‏F01, ‏2026-12-13; עד אז רק צעד 3 הרים את התווית). מסך בלבד: בהדפסה התאים
+   סטטיים. */
+@media screen {
+  #schedule-grid .tl.hour { z-index: 3; }
+  #schedule-grid .hd { z-index: 4; }
+}
+
 .slot {
   border-block-start: 1px dotted var(--line);
   border-inline-start: 1px solid var(--line);
@@ -3736,12 +3747,7 @@ html.has-modal { overflow: hidden; }
   #schedule-grid.fit-m1 .ev > .ev-who,
   #schedule-grid.fit-m1 .ev > .ev-when { display: none; }
 
-  /* ‏בגובה שעה נמוך תווית השעה גבוהה מהמשבצת שלה. המשבצות שמתחתיה ריקות,
-     ולכן היא נצבעת מעליהן במקום להיחתך ברקע שלהן. */
-  #step-schedule[data-fit="3"] #schedule-grid .tl.hour {
-    overflow: visible;
-    z-index: 3;
-  }
+  /* ‏תווית השעה בגובה שעה נמוך: הכלל שליד ‎.tl.hour‎ חל בכל צעד, לא רק כאן. */
 }
 
 /* ==========================================================================
