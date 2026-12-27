@@ -1932,23 +1932,63 @@ def credits_text(value: Any) -> str:
     return f"{number:g}"
 
 
+def _own_plan(program: Any, intake: Any = "") -> dict | None:
+    """תוכנית המסלול שנבחר, לפרמטר ``own`` של ``resolve_credits``.
+
+    ‏``None`` = הבקשה לא נקבה במסלול. ‏``{}`` = נבחר מסלול שאין לו תוכנית
+    ("מסלול אחר"), ואז הנ"ז נלקחות מכל המסלולים.
+    """
+    return _curriculum(program, intake) if str(program or "").strip() else None
+
+
+def _agreed_credits(code: str) -> float | None:
+    """הנ"ז של קורס לפי **כל** תוכניות הלימודים, או ``None``.
+
+    לקורס שאינו בתוכנית של הסטודנט/ית. לאף מסלול אין עדיפות:
+    כשהתוכניות חלוקות (‏11121 — ‏2.5 בחשמל, ‏3.0 במתמטיקה) התשובה היא
+    "לא ידוע" ולא ניחוש.
+    """
+    cache = _request_cache()
+    table = cache.get("credits_in_curricula")
+    if table is None:
+        table = {}
+        sources: list[Any] = [_default_curriculum(), *_curricula().values()]
+        for by_intake in _curricula_by_intake().values():
+            sources.extend(by_intake.values())
+        for data in sources:
+            for _source, entry in curriculum_mod.iter_all_courses(data):
+                key = curriculum_mod._norm_code(entry.get("code"))  # noqa: SLF001
+                value = _stated_credits(entry.get("credits"))
+                if key and value is not None:
+                    table.setdefault(key, set()).add(value)
+        cache["credits_in_curricula"] = table
+    values = table.get(code, ())
+    return next(iter(values)) if len(values) == 1 else None
+
+
 def resolve_credits(
     code: str,
     *,
     entry: dict | None = None,
     details: Any = None,
     course: Any = None,
+    own: dict | None = None,
 ) -> tuple[float | None, str]:
     """נ"ז של קורס + **מאיפה** הן. זהו העוזר היחיד; אין העתקים.
 
     Args:
         code: קוד הקורס.
-        entry: רשומת ``curriculum.json`` אם כבר נטענה (חוסך חיפוש).
+        entry: רשומת הקורס מהתוכנית שהקורא/ת כבר בחר/ה, אם יש.
         details: פרטי הידיעון השמורים אם כבר נטענו. ``None`` = לטעון.
         course: ``models.Course`` שנטען מהמסד. **אינו מקור נ"ז.** המספר
             שמופיע בדף המערכת נשלף משורת הערה חופשית ("טווח 72.01-96 נ\"ז",
             "‏10 נ\"ז, נוכחות חובה") ולכן הוא לא פעם טווח זכאות או תנאי
             רישום — לא נ"ז הקורס. הפרמטר נשמר כדי שהחתימה לא תישבר.
+        own: תוכנית המסלול שנבחר (``_own_plan``). היא קודמת לכול: אותו
+            קוד שווה לפעמים נ"ז שונות במסלולים שונים (‏11121). קורס
+            שאינו בה נבדק בכל המסלולים יחד (``_agreed_credits``), בלי
+            עדיפות לתוכנית ברירת המחדל. ‏``None`` = הבקשה בלי מסלול, ואז
+            נבדקת תוכנית ברירת המחדל, כמו תמיד. הממשק תמיד שולח מסלול.
 
     Returns:
         ``(credits, source)`` כאשר ``source`` הוא ``"curriculum"`` /
@@ -1956,13 +1996,21 @@ def resolve_credits(
         וגם לא מספר שנקרע מתוך הערה חופשית בדף המערכת.
     """
     key = str(code or "").strip()
-    if entry is None and key:
+    if own and key:
+        from_own = _stated_credits((curriculum_mod.find_course(own, key) or {}).get("credits"))
+        if from_own is not None:
+            return from_own, CREDITS_SOURCE_CURRICULUM
+    if entry is None and own is None and key:
         entry = curriculum_mod.find_course(_curriculum(), key)
     if isinstance(entry, dict):
         # מקור מוצהר: ‏0.0 בתוכנית (אנגלית בסיסי) הוא אפס אמיתי, לא "לא ידוע".
         from_curriculum = _stated_credits(entry.get("credits"))
         if from_curriculum is not None:
             return from_curriculum, CREDITS_SOURCE_CURRICULUM
+
+    agreed = _agreed_credits(key) if own is not None else None
+    if agreed is not None:
+        return agreed, CREDITS_SOURCE_CURRICULUM
 
     if details is None and key:
         details = _course_details(key)
@@ -2074,6 +2122,7 @@ def course_facts(
     entry: dict | None = None,
     details: Any = None,
     stale: bool | None = None,
+    own: dict | None = None,
 ) -> dict[str, Any]:
     """כל מה שידוע על קורס אחד **בלי תלות בתוכנית** — נקודת האמת היחידה.
 
@@ -2089,6 +2138,8 @@ def course_facts(
             "לא נבדק" — ובכוונה: בדיקת טריות קוד-קוד הייתה קוראת את קובץ
             הפרטים פעם לכל שורה בעמוד עיון, ולכן היא נעשית בבת אחת
             ב-``_details_needing_fetch`` ומועברת לכאן.
+        own: תוכנית הלימודים של הסטודנט/ית, **לנ"ז בלבד** — ראו
+            ``resolve_credits``.
 
     Returns:
         מילון עם ``credits`` (‏``float | None``), ``credits_source``,
@@ -2099,6 +2150,7 @@ def course_facts(
     """
     key = str(code or "").strip()
     curr = _curriculum()
+    given_entry = entry  # לנ"ז: רק רשומה שהקורא/ת בחר/ה, לא ברירת המחדל
     if entry is None and key:
         entry = curriculum_mod.find_course(curr, key)
     if details is None and key:
@@ -2106,7 +2158,7 @@ def course_facts(
     details_dict = details if isinstance(details, dict) else None
 
     credits, credits_source = resolve_credits(
-        key, entry=entry, details=details_dict, course=course
+        key, entry=given_entry, details=details_dict, course=course, own=own
     )
     prereq, prereq_source, prereq_rows = resolve_prerequisites(
         key, entry=entry, details=details_dict
@@ -2471,8 +2523,9 @@ def _build_courses(
     # ‏השם שמוצג הוא השם שתוכנית הלימודים של הסטודנט/ית מדפיסה. הידיעון קוטע
     # שמות ב-40 תווים ומקצר אותם ("...בביו.", "...ו-GMP בביוטכ"), ובלי זה
     # שלב הקורסים (מהתוכנית) ושלב המרצים והמערכת (מהידיעון) קראו לאותו קורס
-    # בשני שמות. רק השם — נ"ז וצמודים נשארים כפי שהיו.
-    own = _curriculum(program, intake) if str(program or "").strip() else {}
+    # בשני שמות. גם הנ"ז נלקחות ממנה קודם (``resolve_credits``); הצמודים
+    # נשארים כפי שהיו.
+    own = _own_plan(program, intake)
 
     courses: list[models.Course] = []
     problems: list[dict[str, Any]] = []
@@ -2503,7 +2556,7 @@ def _build_courses(
 
         # ── deepcopy לפני שנוגעים במשהו. ה-Store מחזיר אובייקטים חיים. ──
         course = copy.deepcopy(loaded)
-        own_name = str((curriculum_mod.find_course(own, code) or {}).get("name") or "")
+        own_name = str((curriculum_mod.find_course(own or {}, code) or {}).get("name") or "")
         course.name = own_name.strip() or _restored_name(code, course.name or curr_name)
 
         if not course.groups:
@@ -2536,11 +2589,11 @@ def _build_courses(
         # ── מה שהמנוע צריך ולא נמצא בדף המערכת ──
         tied = [other for other in curriculum_mod.tied_group(curr, code) if other != code]
         course.tied_with = tied
-        # נ"ז לפי סדר ההכרעה היחיד: תוכנית → פרטי הידיעון → דף המערכת.
+        # נ"ז לפי סדר ההכרעה היחיד: המסלול שנבחר → כל המסלולים → פרטי הידיעון.
         # ‏``course.credits`` נשאר ``float`` — כך המודל מצהיר, וכך ``render``
         # ומודולים אחרים ממשיכים לעבוד. ההכרעה המלאה (כולל "לא ידוע" ואת
         # מקורה) נתלית לצד המודל בשדה נלווה, ונקראת ב-``_course_credits``.
-        resolved_credits, credits_src = resolve_credits(code, entry=entry, course=course)
+        resolved_credits, credits_src = resolve_credits(code, course=course, own=own)
         if resolved_credits is not None:
             course.credits = float(resolved_credits)
         course.credits_resolved = resolved_credits  # type: ignore[attr-defined]
@@ -4435,10 +4488,11 @@ def _catalog_entry_json(
     have_data: set[str] | None = None,
     offered: set[str] | None = None,
     details: Any = None,
+    own: dict | None = None,
 ) -> dict[str, Any]:
     """שורת קטלוג אחת, זהה בחיפוש ובעיון — כולל נ"ז כנות ומקורן."""
     info = info or {}
-    facts = course_facts(code, details=details)
+    facts = course_facts(code, details=details, own=own)
     in_curriculum = bool(info.get("in_curriculum", facts["in_curriculum"]))
     if "in_curriculum" in info:
         # ‏השורה סומנה מול התוכנית של הסטודנט/ית. הסמסטר והאשכול באים
@@ -4700,7 +4754,10 @@ def catalog_search():
     annotated = discovery_mod.annotate_with_curriculum(raw, curr)
 
     results = [
-        _catalog_entry_json(code, name, info=annotated.get(code) or {}, have_data=have_data)
+        _catalog_entry_json(
+            code, name, info=annotated.get(code) or {}, have_data=have_data,
+            own=curr if program else None,
+        )
         for code, name in hits  # סדר הדירוג של search_catalog נשמר
     ]
 
@@ -4772,6 +4829,7 @@ def catalog_browse():
     # הסדר כאן נשאר לפי קוד: זה עיון בטווח קודים, ודפדוף לפי ``offset``
     # נשען על סדר קבוע.
     curr = _curriculum(*_plan_args())
+    own = _own_plan(*_plan_args())
     needle = _norm_browse(query)
     needle_nospace = needle.replace(" ", "")
 
@@ -4805,6 +4863,7 @@ def catalog_browse():
             info=annotated.get(code) or {},
             have_data=have_data,
             offered=offered,
+            own=own,
         )
         for code, name in page
     ]
@@ -4980,9 +5039,11 @@ def courses():
         year_gregorian = str(body["year_gregorian"]).strip()
     fetch_missing = _as_bool(body.get("fetch_missing"), True)
     max_age = float(_config()["max_age_hours"])
-    # המסלול קובע רק את השם המוצג (``_build_courses``); בלעדיו — שם הידיעון.
+    # המסלול קובע את השם המוצג (``_build_courses``) ואת הנ"ז; בלעדיו — שם
+    # הידיעון, ונ"ז לפי תוכנית ברירת המחדל.
     program = str(body.get("program") or "").strip()
     intake = str(body.get("intake") or "").strip()
+    own = _own_plan(program, intake)
 
     built, problems, metas = _build_courses(
         codes, semester=semester, year=year, program=program, intake=intake
@@ -5062,7 +5123,7 @@ def courses():
                 )
             )
         facts = course_facts(
-            course.code, course=course, stale=course.code in stale_details
+            course.code, course=course, stale=course.code in stale_details, own=own
         )
         credit_values.append(facts["credits"])
         if facts["credits"] is None:
@@ -5109,7 +5170,9 @@ def courses():
     # הזו בחירה בשתיהן הייתה מחזירה ‏"0" עם ``complete: true`` — בדיוק הסך
     # השקט ש-SPEC_MULTIFACULTY §3 אוסר, רק הפוך: אפס במקום מקף.
     for problem in problems:
-        credit_values.append(course_facts(str(problem.get("code") or ""))["credits"])
+        credit_values.append(
+            course_facts(str(problem.get("code") or ""), own=own)["credits"]
+        )
 
     summary = credits_summary(credit_values)
     return _ok(
@@ -5545,9 +5608,10 @@ def _solve_request():
     # שכולה קורסים בלי מערכת שמורה חוזרת כ-"0" עם ``complete: true``, כלומר
     # אפס שמתחזה לתשובה שלמה. הסכום אינו תלוי בנעיצות, ולכן הוא נחשב כאן —
     # לפני היציאה המוקדמת, שאחרת הייתה מחזירה אפס קשיח.
+    own = _own_plan(program, intake)
     solve_credits = credits_summary(
-        [course_facts(c.code, course=c)["credits"] for c in built]
-        + [course_facts(str(p.get("code") or ""))["credits"] for p in problems]
+        [course_facts(c.code, course=c, own=own)["credits"] for c in built]
+        + [course_facts(str(p.get("code") or ""), own=own)["credits"] for p in problems]
     )
     base_common: dict[str, Any] = {
         "codes": codes,
